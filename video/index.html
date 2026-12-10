@@ -3488,7 +3488,7 @@
                     stitched.push({ ...cue, text: normText });
                 }
             }
-            state.parsedSubtitleCues = applySafeCueDurations(stitched);
+            state.parsedSubtitleCues = stitched;
         }
 
         function requestSubtitleBlockWS(trackId, blockStart, { fast = false, atSeconds = null, immediate = false, prefetch = false } = {}) {
