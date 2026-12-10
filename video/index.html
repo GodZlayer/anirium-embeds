@@ -935,21 +935,24 @@
             gap: 6px;
             font-size: 10px;
             color: var(--muted);
+            flex-wrap: wrap;
         }
 
         .sub-config-btn-group {
             display: flex;
             align-items: center;
             gap: 4px;
+            flex-wrap: wrap;
         }
 
         .sub-config-btn {
             background: rgba(255, 255, 255, 0.08);
             border: 1px solid var(--border);
             color: var(--text);
-            padding: 2px 7px;
+            padding: 7px 9px;
+            min-height: 32px;
             border-radius: 6px;
-            font-size: 10px;
+            font-size: 11px;
             cursor: pointer;
             font-weight: 700;
             transition: all 0.15s ease;
@@ -1741,6 +1744,7 @@
             subConfig.fontSize = Math.max(12, Math.min(42, (subConfig.fontSize || 19) + delta));
             saveSubConfig();
             renderSubMenu();
+            dom.cardSub.querySelector(`[data-sub-action="fontSize"][data-sub-val="${delta}"]`)?.focus();
         }
 
         function setSubColor(col) {
@@ -1783,6 +1787,7 @@
             state.lastRenderedCueSig = '';
             updateSubtitleCue(getEpisodeTime());
             renderSubMenu();
+            dom.cardSub.querySelector(`[data-sub-action="delay"][data-sub-val="${delta}"]`)?.focus();
         }
 
         function renderSpeedMenu() {
@@ -4665,13 +4670,13 @@
                 }
 
                 const syncBarHtml = (state.selectedSubtitleTrackId && state.selectedSubtitleTrackId !== 'off') ? `
-                    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 10px;border-bottom:1px solid rgba(255,255,255,0.08);background:rgba(255,255,255,0.02);">
+                    <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;padding:6px 10px;border-bottom:1px solid rgba(255,255,255,0.08);background:rgba(255,255,255,0.02);">
                         <span style="font-size:11px;color:rgba(255,255,255,0.7);font-weight:600;">Sincronia:</span>
                         <div class="sub-config-btn-group" style="align-items:center;gap:4px;">
                             <button type="button" class="sub-config-btn" data-sub-action="delay" data-sub-val="-2" title="Adiantar legenda 2s">−2s</button>
-                            <button type="button" class="sub-config-btn" data-sub-action="delay" data-sub-val="-0.5" title="Adiantar legenda 0.5s">−0.5s</button>
+                            <button type="button" class="sub-config-btn" data-sub-action="delay" data-sub-val="-0.1" title="Adiantar legenda 0,1s">−0,1s</button>
                             <button type="button" class="sub-config-btn" data-sub-action="delay" data-sub-val="0" title="Zerar sincronia" style="min-width:44px;color:var(--accent);">${(subConfig.delay || 0) > 0 ? '+' : ''}${(subConfig.delay || 0).toFixed(1)}s</button>
-                            <button type="button" class="sub-config-btn" data-sub-action="delay" data-sub-val="0.5" title="Atrasar legenda 0.5s">+0.5s</button>
+                            <button type="button" class="sub-config-btn" data-sub-action="delay" data-sub-val="0.1" title="Atrasar legenda 0,1s">+0,1s</button>
                             <button type="button" class="sub-config-btn" data-sub-action="delay" data-sub-val="2" title="Atrasar legenda 2s">+2s</button>
                         </div>
                     </div>
@@ -4685,18 +4690,18 @@
                             <div class="sub-config-row">
                                 <span>Tamanho da Fonte:</span>
                                 <div class="sub-config-btn-group" style="align-items: center;">
-                                    <button type="button" class="sub-config-btn" data-sub-action="fontSize" data-sub-val="-2" title="Diminuir fonte">－</button>
+                                    <button type="button" class="sub-config-btn" data-sub-action="fontSize" data-sub-val="-1" title="Diminuir fonte">－</button>
                                     <span style="font-size: 11px; font-weight: 800; min-width: 34px; text-align: center; color: var(--accent);">${subConfig.fontSize || 19}px</span>
-                                    <button type="button" class="sub-config-btn" data-sub-action="fontSize" data-sub-val="2" title="Aumentar fonte">＋</button>
+                                    <button type="button" class="sub-config-btn" data-sub-action="fontSize" data-sub-val="1" title="Aumentar fonte">＋</button>
                                 </div>
                             </div>
                             <div class="sub-config-row">
                                 <span>Sincronia (Delay):</span>
                                 <div class="sub-config-btn-group" style="align-items: center;">
                                     <button type="button" class="sub-config-btn" data-sub-action="delay" data-sub-val="-2" title="Adiantar legenda 2s">−2s</button>
-                                    <button type="button" class="sub-config-btn" data-sub-action="delay" data-sub-val="-0.5" title="Adiantar legenda 0.5s">−0.5s</button>
+                                    <button type="button" class="sub-config-btn" data-sub-action="delay" data-sub-val="-0.1" title="Adiantar legenda 0,1s">−0,1s</button>
                                     <button type="button" class="sub-config-btn" data-sub-action="delay" data-sub-val="0" title="Zerar sincronia" style="min-width: 44px; color: var(--accent);">${(subConfig.delay || 0) > 0 ? '+' : ''}${(subConfig.delay || 0).toFixed(1)}s</button>
-                                    <button type="button" class="sub-config-btn" data-sub-action="delay" data-sub-val="0.5" title="Atrasar legenda 0.5s">+0.5s</button>
+                                    <button type="button" class="sub-config-btn" data-sub-action="delay" data-sub-val="0.1" title="Atrasar legenda 0,1s">+0,1s</button>
                                     <button type="button" class="sub-config-btn" data-sub-action="delay" data-sub-val="2" title="Atrasar legenda 2s">+2s</button>
                                 </div>
                             </div>

@@ -19,6 +19,24 @@ function extract(start, end) {
 const parseVtt = runInNewContext(`(${extract("function parseVtt(", "let isFetchingSubtitle").trim()})`);
 const videoBounds = runInNewContext(`(${extract("function subtitleVideoBounds(", "function ensureMultiSubtitleRegions(").trim()})`);
 
+test("subtitle timing supports fine adjustment, reset and immediate redraw", () => {
+  const subConfig = { delay: 0 };
+  const state = { lastRenderedCueSig: 'old' };
+  const calls = [];
+  const dom = { cardSub: { querySelector: () => ({ focus: () => calls.push('focus') }) } };
+  const adjust = runInNewContext(`(${extract("function adjustSubDelay(", "function renderSpeedMenu(").trim()})`, {
+    subConfig, state, dom, saveSubConfig: () => calls.push('save'), renderSubMenu: () => {},
+    updateSubtitleCue: time => calls.push(time), getEpisodeTime: () => 42,
+  });
+  adjust(-0.1);
+  assert.equal(subConfig.delay, -0.1);
+  assert.equal(state.lastRenderedCueSig, '');
+  assert.ok(calls.includes(42));
+  assert.ok(calls.includes('focus'));
+  adjust(0);
+  assert.equal(subConfig.delay, 0);
+});
+
 test("preserves the authored timing when subtitle blocks are assembled", () => {
   const state = { subtitleBlockCues: { 0: [{ start: 1, end: 1.2, text: "Olá", zone: "bottom" }] } };
   const rebuild = runInNewContext(`(${extract("function rebuildMergedSubtitleCues(", "function requestSubtitleBlockWS(").trim()})`, { state });
