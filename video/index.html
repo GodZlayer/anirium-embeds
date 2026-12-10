@@ -987,6 +987,57 @@
             box-shadow: 0 0 0 2px var(--accent);
         }
 
+        @media (max-width: 600px) {
+            .player-controls {
+                left: 10px;
+                right: 10px;
+                bottom: 8px;
+                gap: 3px;
+            }
+
+            .controls-row {
+                flex-wrap: wrap;
+                gap: 3px;
+            }
+
+            .controls-left, .controls-right {
+                flex: 1 1 100%;
+                min-width: 0;
+                justify-content: space-between;
+                gap: 2px;
+            }
+
+            .controls-right {
+                flex-wrap: wrap;
+            }
+
+            #telemetry-box {
+                display: none;
+            }
+
+            .popover-card, #card-sub, #card-bg-stages {
+                position: fixed;
+                left: 8px;
+                right: 8px;
+                bottom: min(128px, 35vh);
+                width: auto;
+                min-width: 0 !important;
+                max-width: none;
+                max-height: min(60vh, calc(100vh - 95px));
+            }
+
+            .sub-config-row {
+                align-items: flex-start;
+            }
+        }
+
+        @media (max-width: 600px) and (hover: none) {
+            .volume-slider {
+                width: 44px;
+                opacity: 1;
+            }
+        }
+
         /* Barra de Telemetria Integrada no Player */
         .telemetry-row {
             display: flex;
