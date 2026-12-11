@@ -4278,7 +4278,7 @@
                         } else if (subConfig.bgStyle === 'box') {
                             bgCss = `background:${hexToRgbaSafe(subConfig.bgColor || '#000000', 0.92)};padding:4px 12px;border-radius:8px;`;
                         }
-                        return `font-size:clamp(15px, ${(sz * 0.024).toFixed(3)}vw + ${(sz * 0.55).toFixed(1)}px, ${Math.round(sz * 1.35)}px);color:${color};${bgCss}${borderCss}line-height:1.35;white-space:pre-line;max-width:86%;font-weight:700;`;
+                        return `font-size:${sz}px;color:${color};${bgCss}${borderCss}line-height:1.35;white-space:pre-line;max-width:86%;font-weight:700;`;
                     };
 
                     const usedPosCoords = [];
