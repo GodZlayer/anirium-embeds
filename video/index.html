@@ -970,12 +970,18 @@
         }
 
         .sub-color-pill {
-            width: 16px;
-            height: 16px;
+            width: 32px;
+            height: 32px;
+            padding: 0;
             border-radius: 50%;
             border: 1px solid rgba(255, 255, 255, 0.3);
             cursor: pointer;
             transition: transform 0.15s ease, border-color 0.15s ease;
+        }
+
+        .sub-color-pill:focus-visible {
+            outline: 2px solid white;
+            outline-offset: 3px;
         }
 
         .sub-color-pill:hover {
@@ -4588,6 +4594,7 @@
                     else if (act === 'borderColor') setSubBorderColor(val);
                     else if (act === 'bgStyle') setSubBgStyle(val);
                     else if (act === 'bgColor') setSubBgColor(val);
+                    dom.cardSub.querySelector(`[data-sub-action="${act}"][data-sub-val="${val}"]`)?.focus();
                     return;
                 }
                 if (e.target.closest('.popover-card')) {
@@ -4759,11 +4766,11 @@
                             <div class="sub-config-row">
                                 <span>Cor do Texto:</span>
                                 <div class="sub-config-btn-group">
-                                    <span class="sub-color-pill ${subConfig.color === '#FFFFFF' ? 'active' : ''}" style="background: #FFFFFF;" title="Branco" data-sub-action="color" data-sub-val="#FFFFFF"></span>
-                                    <span class="sub-color-pill ${subConfig.color === '#FFC766' ? 'active' : ''}" style="background: #FFC766;" title="Amarelo / Dourado" data-sub-action="color" data-sub-val="#FFC766"></span>
-                                    <span class="sub-color-pill ${subConfig.color === '#6EE7B7' ? 'active' : ''}" style="background: #6EE7B7;" title="Verde Esmeralda" data-sub-action="color" data-sub-val="#6EE7B7"></span>
-                                    <span class="sub-color-pill ${subConfig.color === '#67E8F9' ? 'active' : ''}" style="background: #67E8F9;" title="Ciano" data-sub-action="color" data-sub-val="#67E8F9"></span>
-                                    <span class="sub-color-pill ${subConfig.color === '#F43F5E' ? 'active' : ''}" style="background: #F43F5E;" title="Rosa" data-sub-action="color" data-sub-val="#F43F5E"></span>
+                                    <button type="button" class="sub-color-pill ${subConfig.color === '#FFFFFF' ? 'active' : ''}" style="background: #FFFFFF;" title="Branco" aria-label="Branco" aria-pressed="${subConfig.color === '#FFFFFF' ? 'true' : 'false'}" data-sub-action="color" data-sub-val="#FFFFFF"></button>
+                                    <button type="button" class="sub-color-pill ${subConfig.color === '#FFC766' ? 'active' : ''}" style="background: #FFC766;" title="Amarelo / Dourado" aria-label="Amarelo / Dourado" aria-pressed="${subConfig.color === '#FFC766' ? 'true' : 'false'}" data-sub-action="color" data-sub-val="#FFC766"></button>
+                                    <button type="button" class="sub-color-pill ${subConfig.color === '#6EE7B7' ? 'active' : ''}" style="background: #6EE7B7;" title="Verde Esmeralda" aria-label="Verde Esmeralda" aria-pressed="${subConfig.color === '#6EE7B7' ? 'true' : 'false'}" data-sub-action="color" data-sub-val="#6EE7B7"></button>
+                                    <button type="button" class="sub-color-pill ${subConfig.color === '#67E8F9' ? 'active' : ''}" style="background: #67E8F9;" title="Ciano" aria-label="Ciano" aria-pressed="${subConfig.color === '#67E8F9' ? 'true' : 'false'}" data-sub-action="color" data-sub-val="#67E8F9"></button>
+                                    <button type="button" class="sub-color-pill ${subConfig.color === '#F43F5E' ? 'active' : ''}" style="background: #F43F5E;" title="Rosa" aria-label="Rosa" aria-pressed="${subConfig.color === '#F43F5E' ? 'true' : 'false'}" data-sub-action="color" data-sub-val="#F43F5E"></button>
                                 </div>
                             </div>
                             <div class="sub-config-row">
@@ -4777,10 +4784,10 @@
                             <div class="sub-config-row">
                                 <span>Cor da Borda:</span>
                                 <div class="sub-config-btn-group">
-                                    <span class="sub-color-pill ${subConfig.borderColor === '#000000' ? 'active' : ''}" style="background: #000000;" title="Preto" data-sub-action="borderColor" data-sub-val="#000000"></span>
-                                    <span class="sub-color-pill ${subConfig.borderColor === '#1E293B' ? 'active' : ''}" style="background: #1E293B;" title="Grafite" data-sub-action="borderColor" data-sub-val="#1E293B"></span>
-                                    <span class="sub-color-pill ${subConfig.borderColor === '#FFC766' ? 'active' : ''}" style="background: #FFC766;" title="Dourado" data-sub-action="borderColor" data-sub-val="#FFC766"></span>
-                                    <span class="sub-color-pill ${subConfig.borderColor === '#3B82F6' ? 'active' : ''}" style="background: #3B82F6;" title="Azul" data-sub-action="borderColor" data-sub-val="#3B82F6"></span>
+                                    <button type="button" class="sub-color-pill ${subConfig.borderColor === '#000000' ? 'active' : ''}" style="background: #000000;" title="Preto" aria-label="Preto" aria-pressed="${subConfig.borderColor === '#000000' ? 'true' : 'false'}" data-sub-action="borderColor" data-sub-val="#000000"></button>
+                                    <button type="button" class="sub-color-pill ${subConfig.borderColor === '#1E293B' ? 'active' : ''}" style="background: #1E293B;" title="Grafite" aria-label="Grafite" aria-pressed="${subConfig.borderColor === '#1E293B' ? 'true' : 'false'}" data-sub-action="borderColor" data-sub-val="#1E293B"></button>
+                                    <button type="button" class="sub-color-pill ${subConfig.borderColor === '#FFC766' ? 'active' : ''}" style="background: #FFC766;" title="Dourado" aria-label="Dourado" aria-pressed="${subConfig.borderColor === '#FFC766' ? 'true' : 'false'}" data-sub-action="borderColor" data-sub-val="#FFC766"></button>
+                                    <button type="button" class="sub-color-pill ${subConfig.borderColor === '#3B82F6' ? 'active' : ''}" style="background: #3B82F6;" title="Azul" aria-label="Azul" aria-pressed="${subConfig.borderColor === '#3B82F6' ? 'true' : 'false'}" data-sub-action="borderColor" data-sub-val="#3B82F6"></button>
                                 </div>
                             </div>
                             <div class="sub-config-row">
@@ -4795,9 +4802,9 @@
                             <div class="sub-config-row">
                                 <span>Cor do Fundo:</span>
                                 <div class="sub-config-btn-group">
-                                    <span class="sub-color-pill ${subConfig.bgColor === '#000000' ? 'active' : ''}" style="background: #000000;" title="Preto" data-sub-action="bgColor" data-sub-val="#000000"></span>
-                                    <span class="sub-color-pill ${subConfig.bgColor === '#0F172A' ? 'active' : ''}" style="background: #0F172A;" title="Azul Profundo" data-sub-action="bgColor" data-sub-val="#0F172A"></span>
-                                    <span class="sub-color-pill ${subConfig.bgColor === '#1E1B4B' ? 'active' : ''}" style="background: #1E1B4B;" title="Roxo Noturno" data-sub-action="bgColor" data-sub-val="#1E1B4B"></span>
+                                    <button type="button" class="sub-color-pill ${subConfig.bgColor === '#000000' ? 'active' : ''}" style="background: #000000;" title="Preto" aria-label="Preto" aria-pressed="${subConfig.bgColor === '#000000' ? 'true' : 'false'}" data-sub-action="bgColor" data-sub-val="#000000"></button>
+                                    <button type="button" class="sub-color-pill ${subConfig.bgColor === '#0F172A' ? 'active' : ''}" style="background: #0F172A;" title="Azul Profundo" aria-label="Azul Profundo" aria-pressed="${subConfig.bgColor === '#0F172A' ? 'true' : 'false'}" data-sub-action="bgColor" data-sub-val="#0F172A"></button>
+                                    <button type="button" class="sub-color-pill ${subConfig.bgColor === '#1E1B4B' ? 'active' : ''}" style="background: #1E1B4B;" title="Roxo Noturno" aria-label="Roxo Noturno" aria-pressed="${subConfig.bgColor === '#1E1B4B' ? 'true' : 'false'}" data-sub-action="bgColor" data-sub-val="#1E1B4B"></button>
                                 </div>
                             </div>
                             ` : ''}
