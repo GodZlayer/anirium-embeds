@@ -11,6 +11,14 @@ function extract(start, end) {
   return html.slice(from, to);
 }
 
+test("no-source message identifies unavailable or invalid configured sources", () => {
+  const message = runInNewContext(`(${extract('function noSourcesMessage(', 'async function initPlayerImpl(').trim()})`);
+  assert.match(message({ first: 'ok', second: 'offline' }, 'Example', 3), /indisponíveis/);
+  assert.match(message({ first: 'invalid_manifest' }, 'Example', 3), /configuração inválida/);
+  assert.doesNotMatch(message({ first: 'ok' }, 'Example', 3), /indisponíveis/);
+  assert.match(message({}, 'Example', 3), /Nenhuma fonte foi retornada/);
+});
+
 test("player retries an initially offline service and prepares after reconnecting", async () => {
   const timers = new Map(), sockets = [];
   let timerId = 0;

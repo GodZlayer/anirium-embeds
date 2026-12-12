@@ -5936,6 +5936,13 @@
             return playerInitialization;
         }
 
+        function noSourcesMessage(providerStatus, title, episode) {
+            const statuses = providerStatus && typeof providerStatus === 'object' ? Object.values(providerStatus) : [];
+            const unavailable = statuses.filter(status => ['offline', 'invalid_manifest', 'invalid_ref', 'unknown_kind', 'unsupported'].includes(status)).length;
+            const detail = unavailable > 0 ? ' Uma ou mais fontes configuradas estão indisponíveis ou apresentam configuração inválida.' : '';
+            return `Nenhuma fonte foi retornada para ${title} — Episódio ${episode}.${detail}`;
+        }
+
         async function initPlayerImpl() {
             renderSpeedMenu();
             dom.badgeEp.innerText = `EPISÓDIO ${state.episode}${state.totalEpisodes > 0 ? ` / ${state.totalEpisodes}` : ''}`;
@@ -6017,7 +6024,7 @@
                     if (stagesEl) stagesEl.style.display = 'none';
                     dom.badgeStatus.innerText = '● SEM FONTES NO SWARM';
                     dom.badgeStatus.className = 'badge-status warn mono';
-                    dom.overlayStatus.innerHTML = `Nenhuma fonte P2P retornada pelos provedores para <strong>${escapeHtml(state.title)} — Episódio ${escapeHtml(state.episode)}</strong>.`;
+                    dom.overlayStatus.innerText = noSourcesMessage(prepData.providerStatus, state.title, state.episode);
                     return;
                 }
 
