@@ -1679,6 +1679,7 @@
         let wsConnectPromise = null;
         let wsReconnectTimer = null;
         let wsIntentionalClose = false;
+        let playerInitialization = null;
         let wsRequestSeq = 0;
         const wsPendingRequests = new Map();
 
@@ -5570,6 +5571,14 @@
         // ==========================================
         //  WEBSOCKET NATIVO: TELEMETRIA E EVENTOS REAL-TIME
         // ==========================================
+        function scheduleServiceReconnect() {
+            if (wsIntentionalClose || wsReconnectTimer) return;
+            wsReconnectTimer = setTimeout(() => {
+                wsReconnectTimer = null;
+                connectServiceWebSocket(2500).catch(() => scheduleServiceReconnect());
+            }, 1500);
+        }
+
         function connectServiceWebSocket(timeoutMs = 2500) {
             if (serviceWs && serviceWs.readyState === WebSocket.OPEN) {
                 return Promise.resolve(serviceWs);
@@ -5582,7 +5591,7 @@
                 clearTimeout(wsReconnectTimer);
                 wsReconnectTimer = null;
             }
-            wsConnectPromise = new Promise((resolve, reject) => {
+            const connection = new Promise((resolve, reject) => {
                 let settled = false;
                 let connectTimer = null;
                 try {
@@ -5600,6 +5609,7 @@
                         }
                         try { ws.close(); } catch (e) {}
                         reject(new Error('Timeout na conexão WebSocket'));
+                        scheduleServiceReconnect();
                     }, timeoutMs);
 
                     ws.onopen = () => {
@@ -5628,6 +5638,9 @@
                             settled = true;
                             wsConnectPromise = null;
                             resolve(ws);
+                        }
+                        if (!state.playbackTicket && !playerInitialization) {
+                            void initPlayer();
                         }
                     };
 
@@ -5836,10 +5849,9 @@
 
                     ws.onclose = () => {
                         clearTimeout(connectTimer);
-                        if (serviceWs === ws) {
-                            serviceWs = null;
-                            wsConnectPromise = null;
-                        }
+                        if (serviceWs !== ws) return;
+                        serviceWs = null;
+                        wsConnectPromise = null;
                         for (const [reqId, pending] of wsPendingRequests.entries()) {
                             clearTimeout(pending.timer);
                             pending.reject(new Error('WebSocket desconectado'));
@@ -5851,13 +5863,22 @@
                         if (!settled) {
                             settled = true;
                             reject(new Error('WebSocket fechado'));
-                            return;
                         }
-                        if (!wsIntentionalClose && state.playbackTicket) {
-                            if (wsReconnectTimer) clearTimeout(wsReconnectTimer);
-                            wsReconnectTimer = setTimeout(() => {
-                                connectServiceWebSocket(2500).catch(() => {});
-                            }, 1500);
+                        if (!wsIntentionalClose) {
+                            if (state.playbackTicket) {
+                                const position = Number(dom.video?.currentTime || 0) + Number(state.episodeOffset || 0);
+                                if (Number.isFinite(position) && position > 0) state.initialResumeTime = position;
+                                state.playbackTicket = '';
+                                state.currentStreamUrl = '';
+                                state.manifest = null;
+                                state.requestedQuality = '';
+                                state.hasResumed = false;
+                                state.isSeeking = false;
+                                state.pendingSeekTarget = null;
+                                state.pendingWsSeek = null;
+                                state.seekPendingAck = false;
+                            }
+                            scheduleServiceReconnect();
                         }
                     };
 
@@ -5871,18 +5892,29 @@
                             }
                             try { ws.close(); } catch (e) {}
                             reject(new Error('Falha ao conectar ao WebSocket local'));
+                            scheduleServiceReconnect();
                         }
                     };
                 } catch (e) {
                     clearTimeout(connectTimer);
-                    wsConnectPromise = null;
+                    Promise.resolve().then(() => {
+                        if (wsConnectPromise === connection) wsConnectPromise = null;
+                    });
                     reject(e);
+                    scheduleServiceReconnect();
                 }
             });
-            return wsConnectPromise;
+            wsConnectPromise = connection;
+            return connection;
         }
 
-        async function initPlayer() {
+        function initPlayer() {
+            if (playerInitialization) return playerInitialization;
+            playerInitialization = initPlayerImpl().finally(() => { playerInitialization = null; });
+            return playerInitialization;
+        }
+
+        async function initPlayerImpl() {
             renderSpeedMenu();
             dom.badgeEp.innerText = `EPISÓDIO ${state.episode}${state.totalEpisodes > 0 ? ` / ${state.totalEpisodes}` : ''}`;
             dom.videoTitle.innerText = `${state.title} — Episódio ${state.episode}${state.totalEpisodes > 0 ? ` / ${state.totalEpisodes}` : ''}`;
