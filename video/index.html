@@ -2368,6 +2368,7 @@
 
             // 2. Encontrado X torrents/magnets
             const peers = Number(patch.peers ?? state.manifest?.peers ?? 0);
+            state.latestPeerCount = peers;
             const probed = Math.max(state.probedSources || 0, Object.values(state.qualitySourceCounts || {}).reduce((a, b) => Math.max(a, Number(b) || 0), 0));
             if (dom.stLabelTorrents) {
                 dom.stLabelTorrents.innerText = `Encontrado ${totalTorrents} torrents/magnets`;
@@ -5272,6 +5273,13 @@
         // ==========================================
         //  SINCRONIZAÇÃO COM ANIRIUM SERVICE (4004)
         // ==========================================
+        function stalledWindowHasNewOptions(payload) {
+            if (state.currentStreamUrl || !state.requestedQuality || payload?.window?.status !== 'stalled' || payload.window.quality !== state.selectedQuality) return false;
+            const sourceCount = Number(payload.qualitySourceCounts?.[state.selectedQuality] || 0);
+            const peerCount = Number(payload.peers || 0);
+            return sourceCount > (state.requestedQualitySourceCount || 0) || peerCount > (state.requestedQualityPeerCount || 0);
+        }
+
         async function syncStreamSelection(forceRequest = false) {
             const m = state.manifest;
             if (!m || !state.playbackTicket) return;
@@ -5382,7 +5390,7 @@
                 peers
             });
 
-            if (!state.selectedQuality) return;
+            if (!state.selectedQuality || !qualities.includes(state.selectedQuality)) return;
 
             // Se houver seek em voo (e não foi forçado pelo usuário) ou o vídeo já estiver reproduzindo sem erros, não interrompe
             if (!forceRequest && (state.isSeeking || (state.currentStreamUrl && dom.video && !dom.video.error))) {
@@ -5425,6 +5433,8 @@
             const sig = `${state.selectedQuality}:${state.selectedAudio || ''}`;
             if (!forceRequest && state.requestedQuality === sig) return;
             state.requestedQuality = sig;
+            state.requestedQualitySourceCount = Number(state.qualitySourceCounts?.[state.selectedQuality] || 0);
+            state.requestedQualityPeerCount = Number(state.latestPeerCount || 0);
 
             dom.overlayStatus.innerText = `Unificando ${links} fonte(s) P2P em ${state.selectedQuality} (${peers} peers)...`;
 
@@ -5730,6 +5740,11 @@
                                     state.selectedQuality = '1080p';
                                     state.requestedQuality = '';
                                     syncStreamSelection(true);
+                                } else if (stalledWindowHasNewOptions(p)) {
+                                    state.requestedQuality = '';
+                                    syncStreamSelection(true);
+                                } else if (!state.currentStreamUrl && p.window?.status === 'stalled' && p.window.quality === state.selectedQuality) {
+                                    dom.overlayStatus.innerText = 'Não foi possível preparar a fonte. Aguardando novas opções...';
                                 } else if (!state.seekPendingAck && p.window && p.window.status === 'ready' && telePlaylist && (!state.currentStreamUrl || state.isSeeking || state.switchingMedia) && windowMatchesPendingSeek(p.window, Number(p.cachedEnd || 0))) {
                                     attachWindowStream(p.window, Number(p.cachedEnd || 0));
                                 }
@@ -5872,6 +5887,11 @@
                                 state.currentStreamUrl = '';
                                 state.manifest = null;
                                 state.requestedQuality = '';
+                                state.requestedQualitySourceCount = 0;
+                                state.requestedQualityPeerCount = 0;
+                                state.latestPeerCount = 0;
+                                state.probedSources = 0;
+                                state.qualitySourceCounts = {};
                                 state.hasResumed = false;
                                 state.isSeeking = false;
                                 state.pendingSeekTarget = null;

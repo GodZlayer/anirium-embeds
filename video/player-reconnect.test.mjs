@@ -61,6 +61,9 @@ test("player retries an initially offline service and prepares after reconnectin
   api.state.currentStreamUrl = 'old-playlist';
   api.state.manifest = { qualities: ['720p'] };
   api.state.requestedQuality = 'old-quality';
+  api.state.probedSources = 8;
+  api.state.qualitySourceCounts = { '720p': 4 };
+  api.state.latestPeerCount = 6;
   api.state.hasResumed = true;
   sockets[2].close();
   assert.equal(api.state.playbackTicket, '', "stale playback ticket survived disconnect");
@@ -68,7 +71,39 @@ test("player retries an initially offline service and prepares after reconnectin
   assert.equal(api.state.currentStreamUrl, '', "old playlist blocked the new playback window");
   assert.equal(api.state.manifest, null, "old manifest survived disconnect");
   assert.equal(api.state.requestedQuality, '', "old quality request survived disconnect");
+  assert.equal(api.state.probedSources, 0, "old source count survived disconnect");
+  assert.equal(Object.keys(api.state.qualitySourceCounts).length, 0, "old quality counts survived disconnect");
+  assert.equal(api.state.latestPeerCount, 0, "old peer count survived disconnect");
   assert.equal(api.state.hasResumed, false, "new session could not resume at the saved position");
+});
+
+test("stalled startup retries only when a relevant source or peer appears", () => {
+  const state = { currentStreamUrl: '', requestedQuality: '720p:jpn', selectedQuality: '720p', requestedQualitySourceCount: 2, requestedQualityPeerCount: 1 };
+  const check = runInNewContext(`(${extract('function stalledWindowHasNewOptions(', 'async function syncStreamSelection(').trim()})`, { state });
+  const base = { window: { status: 'stalled', quality: '720p' }, qualitySourceCounts: { '720p': 2 }, peers: 1 };
+  assert.equal(check(base), false);
+  assert.equal(check({ ...base, qualitySourceCounts: { '720p': 3 } }), true);
+  assert.equal(check({ ...base, peers: 2 }), true);
+  assert.equal(check({ ...base, qualitySourceCounts: { '1080p': 3 } }), false);
+  assert.equal(check({ ...base, window: { status: 'stalled', quality: '1080p' }, peers: 3 }), false);
+  state.currentStreamUrl = '/playing';
+  assert.equal(check({ ...base, peers: 3 }), false);
+});
+
+test("reconnected player waits for current quality before requesting a window", async () => {
+  const sent = [];
+  const state = { playbackTicket: 'new-ticket', selectedQuality: '720p', selectedAudio: '', manifest: { qualities: [], audios: [], subtitleTracks: [], windowOnDemand: true }, qualitySourceCounts: {}, totalSources: 0 };
+  const dom = { teleLinks: {}, telePeers: {}, teleRate: {}, overlayStatus: {}, video: {} };
+  const sync = runInNewContext(`(${extract('async function syncStreamSelection(', '//  RENOVAÇÃO DE SESSÃO').replace(/\/\/\s*=+\s*$/, '').trim()})`, {
+    state, dom, loadAccountPlayerPrefs: () => ({}), renderQualityMenu: () => {}, renderAudioMenu: () => {}, renderSubMenu: () => {},
+    updateStartupStagesUI: () => {}, getEpisodeTime: () => 0, wsSend: message => { sent.push(message); return true; },
+  });
+  await sync();
+  assert.equal(sent.length, 0, 'requested a window using a quality from the old service');
+  state.manifest.qualities = ['720p'];
+  await sync();
+  assert.equal(sent.length, 1, 'did not request a window once the new service confirmed the quality');
+  assert.equal(sent[0].quality, '720p');
 });
 
 test("player retries after synchronous websocket construction failure", async () => {
