@@ -5881,8 +5881,10 @@
                         }
                         if (!wsIntentionalClose) {
                             if (state.playbackTicket) {
-                                const position = Number(dom.video?.currentTime || 0) + Number(state.episodeOffset || 0);
-                                if (Number.isFinite(position) && position > 0) state.initialResumeTime = position;
+                                if (state.currentStreamUrl) {
+                                    const position = getEpisodeTime();
+                                    if (Number.isFinite(position) && position > 0) state.initialResumeTime = position;
+                                }
                                 state.playbackTicket = '';
                                 state.currentStreamUrl = '';
                                 state.manifest = null;

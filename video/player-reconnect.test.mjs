@@ -26,6 +26,7 @@ test("player retries an initially offline service and prepares after reconnectin
     const wsPendingRequests = new Map();
     const state = { playbackTicket: '', token: 'token', deviceId: 'device' };
     const dom = { badgeStatus: {}, video: { currentTime: 22 } };
+    function getEpisodeTime() { return dom.video.currentTime + (state.currentWindow?.start ?? state.episodeOffset ?? 0); }
     const SERVICE_WS_ORIGIN = 'ws://127.0.0.1:4004';
     const wsSend = () => true;
     async function initPlayerImpl() { attempts++; try { await connectServiceWebSocket(); } catch {} }
@@ -58,6 +59,7 @@ test("player retries an initially offline service and prepares after reconnectin
   assert.equal(api.attempts(), 3, "service restart did not retry preparation");
   api.state.playbackTicket = 'old-ticket';
   api.state.episodeOffset = 10;
+  api.state.currentWindow = { start: 50 };
   api.state.currentStreamUrl = 'old-playlist';
   api.state.manifest = { qualities: ['720p'] };
   api.state.requestedQuality = 'old-quality';
@@ -67,7 +69,7 @@ test("player retries an initially offline service and prepares after reconnectin
   api.state.hasResumed = true;
   sockets[2].close();
   assert.equal(api.state.playbackTicket, '', "stale playback ticket survived disconnect");
-  assert.equal(api.state.initialResumeTime, 32, "playback position was not saved for reconnect");
+  assert.equal(api.state.initialResumeTime, 72, "playback position was not saved using the active window");
   assert.equal(api.state.currentStreamUrl, '', "old playlist blocked the new playback window");
   assert.equal(api.state.manifest, null, "old manifest survived disconnect");
   assert.equal(api.state.requestedQuality, '', "old quality request survived disconnect");
@@ -75,6 +77,16 @@ test("player retries an initially offline service and prepares after reconnectin
   assert.equal(Object.keys(api.state.qualitySourceCounts).length, 0, "old quality counts survived disconnect");
   assert.equal(api.state.latestPeerCount, 0, "old peer count survived disconnect");
   assert.equal(api.state.hasResumed, false, "new session could not resume at the saved position");
+  const retry = [...timers.values()].find(timer => timer.ms === 1500);
+  retry.fn();
+  sockets[3].readyState = FakeWebSocket.OPEN;
+  sockets[3].onopen();
+  await Promise.resolve();
+  await Promise.resolve();
+  api.state.playbackTicket = 'loading-ticket';
+  api.state.initialResumeTime = 120;
+  sockets[3].close();
+  assert.equal(api.state.initialResumeTime, 120, 'loading disconnect overwrote the saved resume position');
 });
 
 test("stalled startup retries only when a relevant source or peer appears", () => {
