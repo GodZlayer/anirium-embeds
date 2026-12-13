@@ -26,6 +26,8 @@ test("virtual episodes send their catalog work identity only to a compatible ser
   const makePayload = runInNewContext(`async (state, initPrefs) => { ${code}; return preparePayload; }`, { dom, supportsVirtualCatalogEpisodes: async () => supported });
   const workId = '00000000-0000-4000-8000-000000000001';
   const state = { workId, epId: `${workId}:ep:4`, episode: 4, season: 1, title: 'Example', format: 'TV', aliases: [] };
+  assert.equal(await makePayload({ ...state, workId: '' }, {}), undefined);
+  assert.match(dom.overlayStatus.innerText, /confirmar a obra no catálogo/);
   const payload = await makePayload(state, {});
   assert.equal(payload.workId, workId);
   assert.equal(payload.episode, 4);
