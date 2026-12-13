@@ -12,11 +12,38 @@ function extract(start, end) {
 }
 
 test("no-source message identifies unavailable or invalid configured sources", () => {
-  const message = runInNewContext(`(${extract('function noSourcesMessage(', 'async function initPlayerImpl(').trim()})`);
+  const message = runInNewContext(`(${extract('function noSourcesMessage(', 'async function supportsVirtualCatalogEpisodes(').trim()})`);
   assert.match(message({ first: 'ok', second: 'offline' }, 'Example', 3), /indisponíveis/);
   assert.match(message({ first: 'invalid_manifest' }, 'Example', 3), /configuração inválida/);
   assert.doesNotMatch(message({ first: 'ok' }, 'Example', 3), /indisponíveis/);
   assert.match(message({}, 'Example', 3), /Nenhuma fonte foi retornada/);
+});
+
+test("virtual episodes send their catalog work identity only to a compatible service", async () => {
+  const code = extract('const UUID_RE =', '            try {');
+  let supported = true;
+  const dom = { badgeStatus: {}, overlayStatus: {} };
+  const makePayload = runInNewContext(`async (state, initPrefs) => { ${code}; return preparePayload; }`, { dom, supportsVirtualCatalogEpisodes: async () => supported });
+  const workId = '00000000-0000-4000-8000-000000000001';
+  const state = { workId, epId: `${workId}:ep:4`, episode: 4, season: 1, title: 'Example', format: 'TV', aliases: [] };
+  const payload = await makePayload(state, {});
+  assert.equal(payload.workId, workId);
+  assert.equal(payload.episode, 4);
+  assert.equal(payload.episodeId, undefined);
+  supported = false;
+  assert.equal(await makePayload(state, {}), undefined);
+  assert.match(dom.overlayStatus.innerText, /Atualize o Anirium Service/);
+});
+
+test("virtual episode support uses the service capability, not its displayed version", async () => {
+  let identityVersion = 1;
+  const check = runInNewContext(`(${extract('async function supportsVirtualCatalogEpisodes(', 'async function initPlayerImpl(').trim()})`, {
+    AbortController, setTimeout, clearTimeout, SERVICE_HTTP_ORIGIN: 'http://127.0.0.1:4004',
+    fetch: async () => ({ ok: true, json: async () => ({ playbackIdentityVersion: identityVersion, version: '99.0.0' }) }),
+  });
+  assert.equal(await check(), false);
+  identityVersion = 2;
+  assert.equal(await check(), true);
 });
 
 test("player retries an initially offline service and prepares after reconnecting", async () => {

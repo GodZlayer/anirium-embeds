@@ -5943,6 +5943,20 @@
             return `Nenhuma fonte foi retornada para ${title} — Episódio ${episode}.${detail}`;
         }
 
+        async function supportsVirtualCatalogEpisodes() {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 1500);
+            try {
+                const response = await fetch(`${SERVICE_HTTP_ORIGIN}/health`, { cache: 'no-store', signal: controller.signal });
+                const health = response.ok ? await response.json() : null;
+                return Number(health?.playbackIdentityVersion || 0) >= 2;
+            } catch {
+                return false;
+            } finally {
+                clearTimeout(timer);
+            }
+        }
+
         async function initPlayerImpl() {
             renderSpeedMenu();
             dom.badgeEp.innerText = `EPISÓDIO ${state.episode}${state.totalEpisodes > 0 ? ` / ${state.totalEpisodes}` : ''}`;
@@ -6001,7 +6015,13 @@
                 preferredQuality: state.selectedQuality || initPrefs.quality || '1080p',
                 preferredAudio: state.selectedAudio || initPrefs.audioLang || initPrefs.primaryAudioLang || 'jpn'
             };
-            if (UUID_RE.test(String(state.workId || '')) && (UUID_RE.test(String(state.epId || '')) || String(state.format || '').toUpperCase() === 'MOVIE')) {
+            if (UUID_RE.test(String(state.workId || ''))) {
+                if (!UUID_RE.test(String(state.epId || '')) && String(state.format || '').toUpperCase() !== 'MOVIE' && !await supportsVirtualCatalogEpisodes()) {
+                    dom.badgeStatus.innerText = '● SERVICE PRECISA DE ATUALIZAÇÃO';
+                    dom.badgeStatus.className = 'badge-status warn mono';
+                    dom.overlayStatus.innerText = 'Atualize o Anirium Service para confirmar este episódio no catálogo.';
+                    return;
+                }
                 preparePayload.workId = String(state.workId).toLowerCase();
                 if (UUID_RE.test(String(state.epId || ''))) {
                     preparePayload.episodeId = String(state.epId).toLowerCase();
@@ -6013,6 +6033,12 @@
 
                 if (!prepData || !prepData.ok) {
                     const reason = (prepData && (prepData.reason || prepData.statusCode)) || 'desconhecido';
+                    if (reason === 'episode_identity_unverified') {
+                        dom.badgeStatus.innerText = '● EPISÓDIO NÃO CONFIRMADO';
+                        dom.badgeStatus.className = 'badge-status warn mono';
+                        dom.overlayStatus.innerText = 'Não foi possível confirmar este episódio na obra. Tente novamente quando os dados do catálogo estiverem disponíveis.';
+                        return;
+                    }
                     dom.badgeStatus.innerText = `● ERRO (${reason})`;
                     dom.badgeStatus.className = 'badge-status warn mono';
                     dom.overlayStatus.innerText = `O Anirium Service recusou a preparação (${reason}).`;
