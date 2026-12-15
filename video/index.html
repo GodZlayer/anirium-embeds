@@ -5218,6 +5218,7 @@
         }
 
         dom.video.addEventListener('playing', () => {
+            state.hlsRecoveryAttempts = 0;
             if (dom.seekSpinner) dom.seekSpinner.style.display = 'none';
             updateSubtitleCue(getEpisodeTime());
         });
