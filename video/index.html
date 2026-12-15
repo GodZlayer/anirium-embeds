@@ -1450,6 +1450,7 @@
                         <span class="tele-tag online" id="tele-links">⚡ 0 Magnets</span>
                         <span class="tele-tag" id="tele-peers">👥 0 Peers</span>
                         <span class="tele-tag" id="tele-rate" style="color: var(--accent);">⬇ 0 KB/s</span>
+                        <span class="tele-tag" id="tele-version" title="Player Pro v2.4.30">v2.4.30</span>
                     </div>
                 </div>
 
@@ -2279,6 +2280,7 @@
             teleLinks: document.getElementById('tele-links'),
             telePeers: document.getElementById('tele-peers'),
             teleRate: document.getElementById('tele-rate'),
+            teleVersion: document.getElementById('tele-version'),
             btnSpeed: document.getElementById('btn-speed'),
             cardSpeed: document.getElementById('card-speed'),
             btnQuality: document.getElementById('btn-quality'),
@@ -5380,6 +5382,22 @@
 
             // Atualiza telemetria no player
             const links = Number(m.activeLinks ?? state.sourcesCount ?? 0);
+            const PLAYER_PRO_VERSION = '2.4.30';
+            function updateVersionBadge(serviceVer) {
+                if (!dom.teleVersion) return;
+                const cleanSvc = String(serviceVer || '').trim().replace(/^v/i, '');
+                if (!cleanSvc || cleanSvc === PLAYER_PRO_VERSION) {
+                    dom.teleVersion.textContent = `v${PLAYER_PRO_VERSION}`;
+                    dom.teleVersion.title = cleanSvc
+                        ? `Player Pro v${PLAYER_PRO_VERSION} • Anirium Service v${cleanSvc}`
+                        : `Player Pro v${PLAYER_PRO_VERSION}`;
+                } else {
+                    dom.teleVersion.textContent = `P v${PLAYER_PRO_VERSION} • S v${cleanSvc}`;
+                    dom.teleVersion.title = `Player Pro v${PLAYER_PRO_VERSION} • Anirium Service v${cleanSvc}`;
+                }
+            }
+            updateVersionBadge('');
+
             const peers = Number(m.peers ?? 0);
             const rate = m.downloadRate || '0 KB/s';
             dom.teleLinks.innerText = `⚡ ${links} Magnets`;
@@ -5673,6 +5691,7 @@
                                 const p = payload;
                                 if (p.activeLinks != null) dom.teleLinks.innerText = `⚡ ${p.activeLinks} Magnets`;
                                 if (p.peers != null) dom.telePeers.innerText = `👥 ${p.peers} Peers`;
+                                if (p.version) updateVersionBadge(p.version);
                                 if (p.downloadRate != null) dom.teleRate.innerText = `⬇ ${p.downloadRate}`;
                                 if (p.episodeDuration != null && Number(p.episodeDuration) > 0) {
                                     const nextDur = Number(p.episodeDuration);
