@@ -1450,7 +1450,7 @@
                         <span class="tele-tag online" id="tele-links">⚡ 0 Magnets</span>
                         <span class="tele-tag" id="tele-peers">👥 0 Peers</span>
                         <span class="tele-tag" id="tele-rate" style="color: var(--accent);">⬇ 0 KB/s</span>
-                        <span class="tele-tag" id="tele-version" title="Player Pro v2.4.30">v2.4.30</span>
+                        <span class="tele-tag" id="tele-version" title="Player Pro v2.4.31">v2.4.31</span>
                     </div>
                 </div>
 
@@ -5378,7 +5378,7 @@
 
             // Atualiza telemetria no player
             const links = Number(m.activeLinks ?? state.sourcesCount ?? 0);
-            const PLAYER_PRO_VERSION = '2.4.30';
+            const PLAYER_PRO_VERSION = '2.4.31';
             function updateVersionBadge(serviceVer) {
                 if (!dom.teleVersion) return;
                 const cleanSvc = String(serviceVer || '').trim().replace(/^v/i, '');
