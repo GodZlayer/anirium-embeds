@@ -3042,24 +3042,20 @@
             lastReportedProgressTime = now;
             lastReportedProgressSec = currentFloorSec;
 
+            const durationSec = Math.floor(state.manifest?.episodeDuration || (Number.isFinite(dom.video.duration) ? dom.video.duration : 0) || 0);
+            const completed = durationSec > 0 && currentFloorSec >= Math.min(durationSec * 0.85, Math.max(0, durationSec - 90));
+
             if (state.playbackTicket) {
                 wsSend({
                     action: 'progress',
                     playbackTicket: state.playbackTicket,
                     position: currentFloorSec,
+                    duration: durationSec,
+                    completed,
                     audio: state.selectedAudio || '',
                     subtitle: state.selectedSubtitleTrackId && state.selectedSubtitleTrackId !== 'off' ? state.selectedSubtitleTrackId : ''
                 });
             }
-
-            window.parent.postMessage({
-                type: 'anirium:player:playback-progress',
-                workId: state.workId,
-                epId: state.epId,
-                episode: state.episode,
-                currentTime: currentFloorSec,
-                duration: Math.floor(state.manifest?.episodeDuration || (Number.isFinite(dom.video.duration) ? dom.video.duration : 0) || 0)
-            }, '*');
         }
 
         dom.video.addEventListener('loadedmetadata', () => {
