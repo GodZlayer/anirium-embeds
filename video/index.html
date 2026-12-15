@@ -6083,6 +6083,9 @@
 
                 state.playbackTicket = prepData.playbackTicket || '';
                 state.sourcesCount = Number(prepData.sources || 0);
+                if (!state.wpLocked && state.initialResumeTime <= 0 && Number.isFinite(Number(prepData.resumePositionSeconds)) && Number(prepData.resumePositionSeconds) > 2) {
+                    state.initialResumeTime = Math.floor(Number(prepData.resumePositionSeconds));
+                }
                 updateStartupStagesUI({
                     streamsDone: true,
                     discoveryComplete: Boolean(prepData.reusedSession && prepData.status === 'ready'),
