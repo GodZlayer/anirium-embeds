@@ -5729,6 +5729,17 @@
                     const attempt = state.hlsRecoveryAttempts;
                     console.warn('[PlayerPro HLS] Erro fatal recuperável:', data.type, data.details, 'tentativa:', attempt);
                     if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR) {
+                        let bufAhead = 0;
+                        try {
+                            if (dom.video && dom.video.buffered && dom.video.buffered.length > 0) {
+                                bufAhead = dom.video.buffered.end(dom.video.buffered.length - 1) - (dom.video.currentTime || 0);
+                            }
+                        } catch {}
+                        if (bufAhead > 1.5 && (!serviceWs || serviceWs.readyState !== WebSocket.OPEN)) {
+                            // Keep playing already-buffered MSE media without resetting the buffer while service is offline.
+                            state.hlsRecoveryAttempts = Math.max(0, state.hlsRecoveryAttempts - 1);
+                            return;
+                        }
                         const backoffMs = Math.min(2500, 750 * attempt);
                         setTimeout(() => {
                             if (state.hls !== hls) return;
@@ -6274,17 +6285,21 @@
                                 if (hsOrb) hsOrb.style.display = 'none';
                                 if (orbs) orbs.style.display = 'flex';
                                 if (window.__aniriumNeedsServiceRecovery) {
-                                    window.__aniriumNeedsServiceRecovery = false;
-                                    if (typeof hlsInstance !== 'undefined' && hlsInstance && state.currentStreamUrl && dom.video && !dom.video.error) {
-                                        try {
-                                            hlsInstance.startLoad();
-                                            const overlay = document.getElementById('central-overlay');
-                                            if (overlay) overlay.style.display = 'none';
-                                        } catch {
-                                            if (typeof initPlayer === 'function') initPlayer();
+                                    let bufAhead = 0;
+                                    try {
+                                        if (dom.video && dom.video.buffered && dom.video.buffered.length > 0) {
+                                            bufAhead = dom.video.buffered.end(dom.video.buffered.length - 1) - (dom.video.currentTime || 0);
                                         }
-                                    } else if (typeof initPlayer === 'function') {
-                                        initPlayer();
+                                    } catch {}
+                                    if (state.hls && state.currentStreamUrl && dom.video && !dom.video.error && bufAhead > 2) {
+                                        // Still playing smoothly from MSE buffer; defer full re-init until buffer runs low.
+                                        const overlay = document.getElementById('central-overlay');
+                                        if (overlay) overlay.style.display = 'none';
+                                    } else {
+                                        window.__aniriumNeedsServiceRecovery = false;
+                                        if (typeof initPlayer === 'function') {
+                                            initPlayer();
+                                        }
                                     }
                                 }
                             }
