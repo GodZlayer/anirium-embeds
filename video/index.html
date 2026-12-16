@@ -7035,6 +7035,20 @@
             if (t.muted) r.setProperty('--muted', t.muted);
             if (t.border) r.setProperty('--border', t.border);
         };
+        // Apply theme from URL params immediately at 0ms (before WS connects)
+        (function () {
+            try {
+                const p = new URLSearchParams(window.location.search);
+                window.__aniriumApplyTheme({
+                    bg: p.get('themeBg') || '',
+                    card: p.get('themeCard') || '',
+                    gold: p.get('themeGold') || '',
+                    text: p.get('themeText') || '',
+                    muted: p.get('themeMuted') || '',
+                    border: p.get('themeBorder') || '',
+                });
+            } catch {}
+        })();
         window.__aniriumProbeSlot = function (payload) {
             if (!payload || typeof payload !== 'object') return;
             const slotIdx = Number(payload.slot);
@@ -7136,6 +7150,13 @@
                 v.addEventListener('waiting', armStall);
                 v.addEventListener('stalled', armStall);
                 v.addEventListener('playing', clearStall);
+                v.addEventListener('seeked', () => {
+                    setTimeout(() => {
+                        if (!v.paused && !v.ended && typeof reportPlaybackProgress === 'function') {
+                            try { reportPlaybackProgress(true); } catch {}
+                        }
+                    }, 1500);
+                });
                 v.addEventListener('timeupdate', () => {
                     if (v.readyState >= 3) clearStall();
                     const t = typeof getEpisodeTime === 'function' ? Math.floor(getEpisodeTime() || 0) : Math.floor(v.currentTime || 0);
