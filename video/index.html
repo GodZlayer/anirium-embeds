@@ -6539,6 +6539,19 @@
                 return;
             }
 
+            if (!state.playerVersion && typeof fetch === 'function') {
+                fetch('https://godzlayer.github.io/anirium-embeds/manifest.json', { cache: 'no-store' })
+                    .then(r => r.ok ? r.json() : null)
+                    .then(m => {
+                        const ver = String(m?.version || '').trim().replace(/^v/i, '');
+                        if (ver) {
+                            state.playerVersion = ver;
+                            if (typeof updateVersionBadge === 'function') updateVersionBadge('');
+                        }
+                    })
+                    .catch(() => {});
+            }
+
             if (!state.serviceVersion && typeof fetch === 'function') {
                 fetch(`${SERVICE_HTTP_ORIGIN}/health`, { cache: 'no-store' })
                     .then(r => r.ok ? r.json() : null)
