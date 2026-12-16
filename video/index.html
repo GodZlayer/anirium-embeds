@@ -6795,6 +6795,15 @@
                 if (!state.wpLocked && state.initialResumeTime <= 0 && Number.isFinite(Number(prepData.resumePositionSeconds)) && Number(prepData.resumePositionSeconds) > 2) {
                     state.initialResumeTime = Math.floor(Number(prepData.resumePositionSeconds));
                 }
+                if (prepData.reusedSession && prepData.window && prepData.window.status === 'ready') {
+                    if (prepData.window.quality && !state.selectedQuality) {
+                        state.selectedQuality = prepData.window.quality;
+                    }
+                    const attached = attachWindowStream(prepData.window, Number(prepData.window.cachedEnd || 0));
+                    if (attached && dom.centralOverlay) {
+                        dom.centralOverlay.style.display = 'none';
+                    }
+                }
                 updateStartupStagesUI({
                     streamsDone: true,
                     discoveryComplete: Boolean(prepData.reusedSession && prepData.status === 'ready'),
