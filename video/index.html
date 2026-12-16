@@ -6195,6 +6195,11 @@
                                 return;
                             }
 
+                            if (msg.event === 'theme_changed') {
+                                if (typeof window.__aniriumApplyTheme === 'function') window.__aniriumApplyTheme(payload);
+                                return;
+                            }
+
                             if (msg.event === 'locale_changed') {
                                 if (payload.locale) setPlayerLanguage(payload.locale);
                                 return;
@@ -6984,19 +6989,32 @@
         .wp-chat-msg { background: rgba(255,255,255,0.05); border-radius: 10px; padding: 8px 10px; line-height: 1.35; word-break: break-word; }
         .wp-chat-author { font-weight: 700; color: #c4b5fd; }
         #wp-error { display: none; font-size: 12px; color: #fca5a5; background: rgba(220,38,38,0.15); border: 1px solid rgba(220,38,38,0.3); padding: 8px 10px; border-radius: 8px; }
-        .p2p-orbs { display: flex; align-items: center; justify-content: center; gap: 20px; padding: 10px 0; }
-        .p2p-orb-track { width: 28px; height: 34px; display: grid; place-items: center; overflow: hidden; }
-        .p2p-orb { width: 12px; height: 12px; border-radius: 999px; background: #3a3a44; transition: background .2s ease, transform .2s ease, box-shadow .2s ease, opacity .2s ease; position: relative; }
-        .p2p-orb.standby { background: #3a3a44; opacity: 0.45; transform: scale(0.85); }
-        .p2p-orb.probing { background: #ffc766; opacity: 1; animation: anirium-orb-glow 1.2s ease-in-out infinite; }
-        .p2p-orb.probing::after { content: ''; position: absolute; inset: -5px; border-radius: 999px; border: 1.5px solid rgba(255,199,102,0.75); animation: anirium-orb-ping 1.2s cubic-bezier(0,0,0.2,1) infinite; }
-        .p2p-orb.rolling { animation: anirium-orb-roll 0.34s cubic-bezier(0.22, 1, 0.36, 1); }
-        .p2p-orb.locked { background: #65dda2; opacity: 1; transform: scale(1.22); box-shadow: 0 0 18px rgba(101,221,162,0.85); animation: none; }
-        @keyframes anirium-orb-glow { 0%, 100% { box-shadow: 0 0 4px rgba(255,199,102,0.35); transform: scale(0.95); } 50% { box-shadow: 0 0 18px rgba(255,199,102,0.9); transform: scale(1.12); } }
-        @keyframes anirium-orb-ping { 0% { transform: scale(0.75); opacity: 0.9; } 100% { transform: scale(2.1); opacity: 0; } }
-        @keyframes anirium-orb-roll { 0% { transform: translateY(-20px) scale(0.7); opacity: 0; } 100% { transform: translateY(0) scale(1); opacity: 1; } }
+        .p2p-orbs { display: flex; align-items: center; justify-content: center; gap: 22px; padding: 12px 0; }
+        .p2p-orb-track { width: 32px; height: 40px; display: grid; place-items: center; overflow: hidden; }
+        .p2p-orb { width: 13px; height: 13px; border-radius: 999px; background: #3a3a44; transition: background .2s ease, transform .2s ease, box-shadow .2s ease, opacity .2s ease; position: relative; will-change: transform, box-shadow; }
+        .p2p-orb.standby { background: #3a3a44; opacity: 0.4; transform: scale(0.82); }
+        .p2p-orb.probing { background: var(--accent, #ffc766); opacity: 1; animation: anirium-orb-vibrate-glow 0.95s ease-in-out infinite; }
+        .p2p-orb.probing::after { content: ''; position: absolute; inset: -6px; border-radius: 999px; border: 1.5px solid var(--accent, #ffc766); animation: anirium-orb-ping 1.15s cubic-bezier(0,0,0.2,1) infinite; }
+        .p2p-orb.rolling { background: var(--accent, #ffc766); opacity: 1; animation: anirium-orb-roll 0.38s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        .p2p-orb.locked { background: #65dda2; opacity: 1; transform: scale(1.25); box-shadow: 0 0 20px rgba(101,221,162,0.9); animation: none; }
+        @keyframes anirium-orb-vibrate-glow { 0%, 100% { box-shadow: 0 0 6px var(--accent, #ffc766); transform: translateX(0) scale(0.95); } 25% { transform: translateX(-1px) scale(1.08); } 50% { box-shadow: 0 0 22px var(--accent, #ffc766); transform: translateX(1px) scale(1.16); } 75% { transform: translateX(-1px) scale(1.04); } }
+        @keyframes anirium-orb-ping { 0% { transform: scale(0.75); opacity: 0.95; } 100% { transform: scale(2.2); opacity: 0; } }
+        @keyframes anirium-orb-roll { 0% { transform: translateY(-28px) scale(0.65); opacity: 0; } 60% { transform: translateY(3px) scale(1.08); opacity: 1; } 100% { transform: translateY(0) scale(1); opacity: 1; } }
     </style>
     <script>
+        window.__aniriumApplyTheme = function (t) {
+            if (!t || typeof t !== 'object') return;
+            const r = document.documentElement.style;
+            if (t.bg) r.setProperty('--bg', t.bg);
+            if (t.card) r.setProperty('--surface', t.card);
+            if (t.gold) {
+                r.setProperty('--accent', t.gold);
+                r.setProperty('--gold', t.gold);
+            }
+            if (t.text) r.setProperty('--text', t.text);
+            if (t.muted) r.setProperty('--muted', t.muted);
+            if (t.border) r.setProperty('--border', t.border);
+        };
         window.__aniriumProbeSlot = function (payload) {
             if (!payload || typeof payload !== 'object') return;
             const slotIdx = Number(payload.slot);
@@ -7005,10 +7023,19 @@
             if (!track) return;
             const orb = track.querySelector('.p2p-orb');
             if (!orb) return;
+            if (orb._rollTimer) {
+                clearTimeout(orb._rollTimer);
+                orb._rollTimer = null;
+            }
             if (nextState === 'rolling') {
-                orb.className = 'p2p-orb probing';
+                orb.className = 'p2p-orb';
                 void orb.offsetWidth;
-                orb.classList.add('rolling');
+                orb.className = 'p2p-orb rolling';
+                orb._rollTimer = setTimeout(() => {
+                    if (orb.classList.contains('rolling')) {
+                        orb.className = 'p2p-orb probing';
+                    }
+                }, 380);
                 return;
             }
             if (nextState === 'probing') {
@@ -7019,6 +7046,41 @@
                 orb.className = 'p2p-orb standby';
             }
         };
+        // Auto-switch quality if active quality stalls > 3.5s and another ready quality exists
+        (function () {
+            let stallTimer = null;
+            let lastAutoSwitchAt = 0;
+            const bind = () => {
+                const v = document.getElementById('video-element');
+                if (!v || v._aniriumAutoSwitchBound) return;
+                v._aniriumAutoSwitchBound = true;
+                const clearStall = () => {
+                    if (stallTimer) { clearTimeout(stallTimer); stallTimer = null; }
+                };
+                const armStall = () => {
+                    clearStall();
+                    if (v.paused || v.ended) return;
+                    stallTimer = setTimeout(() => {
+                        if (v.paused || v.ended || v.readyState >= 3) return;
+                        if (Date.now() - lastAutoSwitchAt < 12000) return;
+                        const quals = (typeof state !== 'undefined' && state.manifest && Array.isArray(state.manifest.qualities))
+                            ? state.manifest.qualities : [];
+                        const current = (typeof state !== 'undefined' && state.selectedQuality) || '';
+                        const alt = quals.find(q => q && q !== current);
+                        if (alt && typeof selectQuality === 'function') {
+                            lastAutoSwitchAt = Date.now();
+                            selectQuality(alt);
+                        }
+                    }, 3500);
+                };
+                v.addEventListener('waiting', armStall);
+                v.addEventListener('stalled', armStall);
+                v.addEventListener('playing', clearStall);
+                v.addEventListener('timeupdate', () => { if (v.readyState >= 3) clearStall(); });
+            };
+            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
+            else bind();
+        })();
     </script>
 
     <aside id="wp-drawer" aria-label="Watch Party e Chat">
