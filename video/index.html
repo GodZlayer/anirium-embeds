@@ -4811,9 +4811,9 @@
                         el.style.cssText = pillStyle() + `text-align:${align};`;
 
                         let targetZone = c.zone || 'bottom';
-                        // Route bottom-region positioned cues (linePct >= 70 without explicit X pos)
-                        // into bottomLayer so they stack cleanly instead of overlapping bottomLayer.
-                        if (targetZone === 'pos' && c.linePct !== null && Number(c.linePct) >= 70 && (c.posPct === null || c.posPct === undefined || Math.abs(Number(c.posPct) - 50) <= 5)) {
+                        // Only route unanchored centered bottom cues into bottomLayer;
+                        // preserve all free-positioned signs/overlays (explicit anchor or X posPct).
+                        if (targetZone === 'pos' && !c.anchor && c.linePct !== null && Number(c.linePct) >= 75 && (c.posPct === null || c.posPct === undefined || Math.abs(Number(c.posPct) - 50) <= 3)) {
                             targetZone = 'bottom';
                         }
                         if (targetZone === 'bottom' && visibleCues.length >= 2 && isTopSignCue(c)) {
