@@ -6194,9 +6194,19 @@
                                 if (payload.theme && typeof window.__aniriumApplyTheme === 'function') {
                                     window.__aniriumApplyTheme(payload.theme);
                                 }
-                                if (window.__aniriumNeedsServiceRecovery && typeof initPlayer === 'function') {
+                                if (window.__aniriumNeedsServiceRecovery) {
                                     window.__aniriumNeedsServiceRecovery = false;
-                                    initPlayer();
+                                    if (typeof hlsInstance !== 'undefined' && hlsInstance && state.currentStreamUrl && dom.video && !dom.video.error) {
+                                        try {
+                                            hlsInstance.startLoad();
+                                            const overlay = document.getElementById('central-overlay');
+                                            if (overlay) overlay.style.display = 'none';
+                                        } catch {
+                                            if (typeof initPlayer === 'function') initPlayer();
+                                        }
+                                    } else if (typeof initPlayer === 'function') {
+                                        initPlayer();
+                                    }
                                 }
                             }
 
@@ -7141,8 +7151,16 @@
                         state.initialResumeTime = state._lastKnownTime;
                         state.hasResumed = false;
                         window.__aniriumNeedsServiceRecovery = true;
-                        const overlay = document.getElementById('central-overlay');
-                        if (overlay) overlay.style.display = 'flex';
+                        let bufAhead = 0;
+                        try {
+                            if (v.buffered && v.buffered.length > 0) {
+                                bufAhead = v.buffered.end(v.buffered.length - 1) - (v.currentTime || 0);
+                            }
+                        } catch {}
+                        if (bufAhead <= 1) {
+                            const overlay = document.getElementById('central-overlay');
+                            if (overlay) overlay.style.display = 'flex';
+                        }
                     }
                 });
             };
