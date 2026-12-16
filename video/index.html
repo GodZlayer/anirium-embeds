@@ -5822,8 +5822,39 @@
                 console.warn('[PlayerPro] Próximo episódio não disponível:', nextEp, maxEp);
                 return;
             }
-            // Navegação de episódio é controlada exclusivamente pelo service/player;
-            // nenhuma informação é enviada do player para o site.
+            // Navegação de episódio controlada diretamente pelo player via Anirium Service
+            try {
+                if (typeof hlsInstance !== 'undefined' && hlsInstance) {
+                    hlsInstance.destroy();
+                    hlsInstance = null;
+                }
+            } catch {}
+            try {
+                if (dom.video) {
+                    dom.video.pause();
+                    dom.video.removeAttribute('src');
+                    dom.video.load();
+                }
+            } catch {}
+            state.episode = nextEp;
+            state.epId = '';
+            state.currentStreamUrl = '';
+            state.manifest = null;
+            state.initialResumeTime = 0;
+            state.hasResumed = false;
+            state.sourcesCount = 0;
+            state.subtitleTracks = [];
+            state.parsedSubtitleCues = [];
+            state.loadedSubtitleKey = '';
+            state.loadedSubtitleTrackKey = '';
+            try {
+                const nextUrl = new URL(window.location.href);
+                nextUrl.searchParams.set('ep', String(nextEp));
+                nextUrl.searchParams.delete('epId');
+                nextUrl.searchParams.delete('resume');
+                window.history.replaceState({}, '', nextUrl.toString());
+            } catch {}
+            initPlayer();
         }
 
         // ==========================================
