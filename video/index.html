@@ -5438,10 +5438,13 @@
         async function selectQuality(q, options = {}) {
             if (!q || state.selectedQuality === q) return;
             const prevQuality = state.selectedQuality;
-            const isDowngradeWithBuffer = Boolean(
-                prevQuality && getQualityRank(q) > 0 && getQualityRank(q) < getQualityRank(prevQuality) &&
+            const hasLiveBuffer = Boolean(
                 state.currentStreamUrl &&
                 (state.serverCachedEnd > (getEpisodeTime() || 0) + 2 || getBrowserBufferedEnd() > (getEpisodeTime() || 0) + 2)
+            );
+            const isDowngradeWithBuffer = Boolean(
+                prevQuality && getQualityRank(q) > 0 && getQualityRank(q) < getQualityRank(prevQuality) &&
+                hasLiveBuffer
             );
             state.selectedQuality = q;
             if (!options || options.savePref !== false) {
@@ -5459,16 +5462,22 @@
                 await syncStreamSelection(true);
                 return;
             }
+            state.switchingQuality = q;
+            closeAllPopovers();
+            renderQualityMenu();
+            if (hasLiveBuffer) {
+                // Keep playing the current buffered quality seamlessly while the higher quality
+                // prepares in the background; do not pause or reset the active buffer bar.
+                await beginSeamlessMediaSwitch();
+                return;
+            }
             state.serverCachedEnd = getDiskCachedEndForQuality(q);
             updateBufferBar();
-            state.switchingQuality = q;
             if (dom.video && !dom.video.paused) {
                 state.wasPlayingBeforeSwitch = true;
                 try { dom.video.pause(); } catch (e) {}
             }
             setMediaSwitchLoading(true, `Carregando qualidade ${q}...`);
-            closeAllPopovers();
-            renderQualityMenu();
             await beginSeamlessMediaSwitch();
         }
 
