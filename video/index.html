@@ -5983,7 +5983,6 @@
                             ? state.initialResumeTime
                             : ((Number.isFinite(epNow) && epNow > 0) ? Math.floor(epNow) : 0));
                     if (!state.hasResumed && state.initialResumeTime > 2 && !Number.isFinite(state.pendingSeekTarget)) {
-                        state.hasResumed = true;
                         console.info('[PlayerPro] Solicitando primeiro trecho de vídeo já no tempo de retomada:', pos, 's');
                     }
 
@@ -7035,10 +7034,14 @@
             const r = document.documentElement.style;
             if (t.bg) r.setProperty('--bg', t.bg);
             if (t.card) r.setProperty('--surface', t.card);
+            if (t.sub) r.setProperty('--raised', t.sub);
             if (t.gold) {
                 r.setProperty('--accent', t.gold);
                 r.setProperty('--gold', t.gold);
+                r.setProperty('--border-hover', t.gold);
+                r.setProperty('--accent-glow', t.gold + '40');
             }
+            if (t.green) r.setProperty('--canon', t.green);
             if (t.text) r.setProperty('--text', t.text);
             if (t.muted) r.setProperty('--muted', t.muted);
             if (t.border) r.setProperty('--border', t.border);
