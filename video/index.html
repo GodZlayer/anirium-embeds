@@ -5824,10 +5824,16 @@
             } catch {}
             state.episode = nextEp;
             state.epId = '';
+            state.playbackTicket = '';
             state.currentStreamUrl = '';
             state.manifest = null;
             state.initialResumeTime = 0;
+            state._lastKnownTime = 0;
+            state._lastKnownDuration = 0;
             state.hasResumed = false;
+            state.isSeeking = false;
+            state.pendingSeekTarget = null;
+            state.pendingWsSeek = null;
             state.sourcesCount = 0;
             state.subtitleTracks = [];
             state.parsedSubtitleCues = [];
