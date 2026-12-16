@@ -4796,13 +4796,7 @@
 
                     const usedPosCoords = [];
                     let bottomCount = 0;
-                    const isTopSignCue = (cue) => {
-                        if (!cue) return false;
-                        if (cue.role === 'complementary') return true;
-                        if (cue.linePct !== null && cue.linePct !== undefined && Number(cue.linePct) < 45) return true;
-                        const txt = String(cue.text || '').trim();
-                        return /^(\[|\(|【|「|♪|♫)/.test(txt);
-                    };
+                    const bottomOnlyCues = visibleCues.filter(c => (c.zone || 'bottom') === 'bottom');
                     for (let idx = 0; idx < visibleCues.length; idx++) {
                         const c = visibleCues[idx];
                         const el = document.createElement('div');
@@ -4816,7 +4810,9 @@
                         if (targetZone === 'pos' && !c.anchor && c.linePct !== null && Number(c.linePct) >= 75 && (c.posPct === null || c.posPct === undefined || Math.abs(Number(c.posPct) - 50) <= 3)) {
                             targetZone = 'bottom';
                         }
-                        if (targetZone === 'bottom' && visibleCues.length >= 2 && isTopSignCue(c)) {
+                        // When 2+ simultaneous bottom cues are active (dual subtitles), place
+                        // the upper/secondary cue(s) in topLayer and keep the main dialogue at bottom.
+                        if (targetZone === 'bottom' && bottomOnlyCues.length >= 2 && c !== bottomOnlyCues[bottomOnlyCues.length - 1]) {
                             targetZone = 'top';
                         }
                         if (targetZone === 'pos' && c.linePct !== null && posLayer) {
@@ -5920,11 +5916,13 @@
                         (t.ready || t.kind === 'external' || t.kind === 'sidecar')
                     );
                     const nativeBest = nativePool.length > 0 ? selectBestSubtitleTrack(nativePool) : null;
-                    if (nativeBest && state.pendingUpgradeSubtitleTrackId !== nativeBest.id) {
+                    if (nativeBest && state.selectedSubtitleTrackId !== nativeBest.id) {
                         console.info('[PlayerPro] Legenda nativa completa disponível — encerrando tradução:', nativeBest.id);
                         state.loadingSubtitleId = '';
-                        const replaceImmediately = Boolean(nativeBest.ready);
-                        fetchSubtitleTrack(nativeBest.id, replaceImmediately, { keepExistingCues: !replaceImmediately && state.parsedSubtitleCues.length > 0 });
+                        state.selectedSubtitleTrackId = nativeBest.id;
+                        state.pendingUpgradeSubtitleTrackId = '';
+                        renderSubMenu();
+                        fetchSubtitleTrack(nativeBest.id, true, { keepExistingCues: false });
                     }
                 }
 
