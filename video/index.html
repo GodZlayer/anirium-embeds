@@ -6190,6 +6190,12 @@
                                 return;
                             }
 
+                            if (msg.event === 'status') {
+                                if (payload.theme && typeof window.__aniriumApplyTheme === 'function') {
+                                    window.__aniriumApplyTheme(payload.theme);
+                                }
+                            }
+
                             if (msg.event === 'probe_slots') {
                                 if (typeof window.__aniriumProbeSlot === 'function') window.__aniriumProbeSlot(payload);
                                 return;
@@ -7046,31 +7052,71 @@
                 orb.className = 'p2p-orb standby';
             }
         };
-        // Auto-switch quality if active quality stalls > 3.5s and another ready quality exists
+        // Auto-switch quality if active quality stalls > 3.5s; if still stalled > 7s,
+        // safely return to the 4-orb loading overlay without losing current playback position.
         (function () {
             let stallTimer = null;
+            let recoveryTimer = null;
             let lastAutoSwitchAt = 0;
+            const markQualityHealth = (q, health) => {
+                document.querySelectorAll('#quality-menu button, .quality-opt').forEach(btn => {
+                    const txt = (btn.textContent || '').toLowerCase();
+                    if (!txt.includes(String(q || '').toLowerCase())) return;
+                    btn.dataset.health = health;
+                    if (health === 'stalled') {
+                        btn.style.background = 'rgba(248, 113, 113, 0.14)';
+                        btn.style.borderLeft = '3px solid #f87171';
+                    } else if (health === 'ready') {
+                        btn.style.background = 'rgba(101, 221, 162, 0.12)';
+                        btn.style.borderLeft = '3px solid #65dda2';
+                    } else if (health === 'probing') {
+                        btn.style.background = 'rgba(255, 199, 102, 0.12)';
+                        btn.style.borderLeft = '3px solid var(--accent, #ffc766)';
+                    }
+                });
+            };
             const bind = () => {
                 const v = document.getElementById('video-element');
                 if (!v || v._aniriumAutoSwitchBound) return;
                 v._aniriumAutoSwitchBound = true;
                 const clearStall = () => {
                     if (stallTimer) { clearTimeout(stallTimer); stallTimer = null; }
+                    if (recoveryTimer) { clearTimeout(recoveryTimer); recoveryTimer = null; }
+                    if (typeof state !== 'undefined' && state.selectedQuality) {
+                        markQualityHealth(state.selectedQuality, 'ready');
+                    }
                 };
                 const armStall = () => {
                     clearStall();
                     if (v.paused || v.ended) return;
                     stallTimer = setTimeout(() => {
                         if (v.paused || v.ended || v.readyState >= 3) return;
-                        if (Date.now() - lastAutoSwitchAt < 12000) return;
-                        const quals = (typeof state !== 'undefined' && state.manifest && Array.isArray(state.manifest.qualities))
-                            ? state.manifest.qualities : [];
                         const current = (typeof state !== 'undefined' && state.selectedQuality) || '';
-                        const alt = quals.find(q => q && q !== current);
-                        if (alt && typeof selectQuality === 'function') {
-                            lastAutoSwitchAt = Date.now();
-                            selectQuality(alt);
+                        if (current) markQualityHealth(current, 'stalled');
+                        if (Date.now() - lastAutoSwitchAt >= 10000) {
+                            const quals = (typeof state !== 'undefined' && state.manifest && Array.isArray(state.manifest.qualities))
+                                ? state.manifest.qualities : [];
+                            const alt = quals.find(q => q && q !== current);
+                            if (alt && typeof selectQuality === 'function') {
+                                lastAutoSwitchAt = Date.now();
+                                markQualityHealth(alt, 'probing');
+                                selectQuality(alt);
+                            }
                         }
+                        // If still stalled after another 4s, return cleanly to 4-orb loading preserving resume time
+                        recoveryTimer = setTimeout(() => {
+                            if (v.paused || v.ended || v.readyState >= 3) return;
+                            try {
+                                const curPos = typeof getEpisodeTime === 'function' ? Math.floor(getEpisodeTime() || 0) : Math.floor(v.currentTime || 0);
+                                if (typeof state !== 'undefined' && curPos > 0) {
+                                    state.initialResumeTime = curPos;
+                                    state.hasResumed = false;
+                                }
+                                const overlay = document.getElementById('central-overlay');
+                                if (overlay) overlay.style.display = 'flex';
+                                if (typeof setMediaSwitchLoading === 'function') setMediaSwitchLoading(false);
+                            } catch {}
+                        }, 4000);
                     }, 3500);
                 };
                 v.addEventListener('waiting', armStall);
