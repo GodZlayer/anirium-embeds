@@ -7280,5 +7280,48 @@
         </div>
     </aside>
 
+    <script>
+        // Persist & restore exact per-episode quality, audio, and subtitle selection
+        (function () {
+            const epPrefsKey = () => {
+                if (typeof state === 'undefined') return '';
+                const w = state.workId || state.title || 'work';
+                const e = state.epId || String(state.episode || 1);
+                return `anirium_ep_sel_${w}_${e}`;
+            };
+            const restoreEpPrefs = () => {
+                try {
+                    const key = epPrefsKey();
+                    if (!key) return;
+                    const raw = localStorage.getItem(key);
+                    if (!raw) return;
+                    const saved = JSON.parse(raw);
+                    if (!saved || typeof saved !== 'object') return;
+                    if (saved.quality && !state.selectedQuality) state.selectedQuality = saved.quality;
+                    if (saved.audio && !state.selectedAudio) state.selectedAudio = saved.audio;
+                    if (saved.subTrackId && !state.selectedSubtitleTrackId) state.selectedSubtitleTrackId = saved.subTrackId;
+                    if (saved.subLang && !state.subtitleTargetLang) state.subtitleTargetLang = saved.subLang;
+                } catch {}
+            };
+            const saveEpPrefs = () => {
+                try {
+                    const key = epPrefsKey();
+                    if (!key || typeof state === 'undefined') return;
+                    const data = {
+                        quality: state.selectedQuality || '',
+                        audio: state.selectedAudio || '',
+                        subTrackId: state.selectedSubtitleTrackId || '',
+                        subLang: state.subtitleTargetLang || '',
+                    };
+                    if (data.quality || data.audio || data.subTrackId) {
+                        localStorage.setItem(key, JSON.stringify(data));
+                    }
+                } catch {}
+            };
+            restoreEpPrefs();
+            window.setInterval(saveEpPrefs, 2500);
+            window.addEventListener('beforeunload', saveEpPrefs);
+        })();
+    </script>
 </body>
 </html>
