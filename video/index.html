@@ -3804,6 +3804,7 @@
             if (st.kind === 'external' || st.kind === 'sidecar') score += 25;
             if (/(?:^|[^a-z])(?:pt[-_]?br|br|brazil|brazilian|brasil)(?:$|[^a-z])/i.test(st.title || '')) score += 15;
             if (isForcedSubtitleTrack(st)) score -= 45;
+            if (st?.ready) score += 35;
             if (isSdhSubtitleTrack(st)) score -= 5;
             return score;
         }
@@ -4385,11 +4386,6 @@
                 state.pendingUpgradeSubtitleTrackId = '';
                 if (!targetTrack || !targetTrack.ready) {
                     state.loadingSubtitleId = trackId;
-                    if (dom.video && !dom.video.paused) {
-                        state.wasPlayingBeforeSubLoad = true;
-                        try { dom.video.pause(); } catch (e) {}
-                    }
-                    setMediaSwitchLoading(true, String(trackId).startsWith('translated-') ? 'Traduzindo legenda...' : 'Carregando legenda...');
                 }
                 renderSubMenu();
             }
@@ -4422,7 +4418,6 @@
 
             if (keepExistingCues) {
                 state.pendingUpgradeSubtitleTrackId = resolvedTrackId;
-                wsSend({ action: 'set_subtitle', playbackTicket: state.playbackTicket, trackId: resolvedTrackId });
             } else {
                 state.selectedSubtitleTrackId = resolvedTrackId;
                 state.pendingUpgradeSubtitleTrackId = '';
