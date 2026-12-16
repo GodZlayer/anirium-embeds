@@ -7035,20 +7035,6 @@
             if (t.muted) r.setProperty('--muted', t.muted);
             if (t.border) r.setProperty('--border', t.border);
         };
-        // Apply theme from URL params immediately at 0ms (before WS connects)
-        (function () {
-            try {
-                const p = new URLSearchParams(window.location.search);
-                window.__aniriumApplyTheme({
-                    bg: p.get('themeBg') || '',
-                    card: p.get('themeCard') || '',
-                    gold: p.get('themeGold') || '',
-                    text: p.get('themeText') || '',
-                    muted: p.get('themeMuted') || '',
-                    border: p.get('themeBorder') || '',
-                });
-            } catch {}
-        })();
         window.__aniriumProbeSlot = function (payload) {
             if (!payload || typeof payload !== 'object') return;
             const slotIdx = Number(payload.slot);
