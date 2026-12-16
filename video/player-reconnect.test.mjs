@@ -21,9 +21,10 @@ test("no-source message identifies unavailable or invalid configured sources", (
 
 test("virtual episodes send their catalog work identity only to a compatible service", async () => {
   const code = extract('const UUID_RE =', '            try {');
+  const i18nCode = extract('const PLAYER_I18N = {', 'function isPrivateLANHostname(host)');
   let supported = true;
   const dom = { badgeStatus: {}, overlayStatus: {} };
-  const makePayload = runInNewContext(`async (state, initPrefs) => { ${code}; return preparePayload; }`, { dom, supportsVirtualCatalogEpisodes: async () => supported });
+  const makePayload = runInNewContext(`${i18nCode}\nconst tr = t;\n(async (state, initPrefs) => { ${code}; return preparePayload; })`, { dom, params: new URLSearchParams(''), supportsVirtualCatalogEpisodes: async () => supported });
   const workId = '00000000-0000-4000-8000-000000000001';
   const state = { workId, epId: `${workId}:ep:4`, episode: 4, season: 1, title: 'Example', format: 'TV', aliases: [] };
   assert.equal(await makePayload({ ...state, workId: '' }, {}), undefined);
