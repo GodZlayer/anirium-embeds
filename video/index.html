@@ -3786,7 +3786,34 @@
                     }
                 }
             }
-            return cues;
+            // Split legacy FFmpeg-flattened overlapping cues (where two simultaneous speakers
+            // were merged into one multi-line bottom cue, sharing an exact line with an adjacent cue).
+            const splitCues = [];
+            for (let i = 0; i < cues.length; i++) {
+                const cur = cues[i];
+                const rawLines = (cur.zone === 'bottom' && !cur.anchor && cur.text.includes('\n'))
+                    ? cur.text.split('\n').map(l => l.trim()).filter(Boolean)
+                    : null;
+                if (rawLines && rawLines.length === 2) {
+                    const prev = i > 0 ? cues[i - 1] : null;
+                    const next = i + 1 < cues.length ? cues[i + 1] : null;
+                    const prevLines = prev && Math.abs(cur.start - prev.end) <= 0.2
+                        ? prev.text.split('\n').map(l => l.trim()).filter(Boolean)
+                        : [];
+                    const nextLines = next && Math.abs(next.start - cur.end) <= 0.2
+                        ? next.text.split('\n').map(l => l.trim()).filter(Boolean)
+                        : [];
+                    const sharesFirst = prevLines.includes(rawLines[0]) || nextLines.includes(rawLines[0]);
+                    const sharesSecond = prevLines.includes(rawLines[1]) || nextLines.includes(rawLines[1]);
+                    if (sharesFirst !== sharesSecond || (sharesFirst && sharesSecond)) {
+                        splitCues.push({ ...cur, text: rawLines[0], zone: 'top', role: 'complementary' });
+                        splitCues.push({ ...cur, text: rawLines[1], zone: 'bottom', role: 'dialogue' });
+                        continue;
+                    }
+                }
+                splitCues.push(cur);
+            }
+            return splitCues;
         }
 
         let isFetchingSubtitle = false;
