@@ -4381,7 +4381,7 @@
             const status = Number(p.status || 0);
             console.warn(`[PlayerPro WS] Faixa de legenda indisponível (${status} ${p.reason || ''}):`, p.trackId);
 
-            if ((state.parsedSubtitleCues.length === 0 || status === 404) && (status === 404 || status === 502 || status === 504)) {
+            if (status === 404 || status === 502 || status === 504) {
                 if ((state.subtitleFallbackCount || 0) < 6 && state.manifest && Array.isArray(state.manifest.subtitleTracks)) {
                     const tried = state.subtitleFallbackTried instanceof Set ? state.subtitleFallbackTried : new Set([p.trackId]);
                     tried.add(p.trackId);
