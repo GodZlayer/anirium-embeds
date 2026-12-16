@@ -6444,9 +6444,14 @@
                             } else if (msg.event === 'manifest') {
                                 if (!state.playbackTicket) return;
                                 if (msg.payload) {
+                                    const prevKnownDur = Number(state.manifest?.episodeDuration || state._lastKnownDuration || 0);
                                     state.manifest = msg.payload;
-                                    if (Number(msg.payload.episodeDuration) > 0) {
-                                        if (dom.timeTotal) dom.timeTotal.innerText = formatTime(Number(msg.payload.episodeDuration));
+                                    if (!(Number(state.manifest.episodeDuration) > 0) && prevKnownDur > 0) {
+                                        state.manifest.episodeDuration = prevKnownDur;
+                                    }
+                                    if (Number(state.manifest.episodeDuration) > 0) {
+                                        state._lastKnownDuration = Number(state.manifest.episodeDuration);
+                                        if (dom.timeTotal) dom.timeTotal.innerText = formatTime(Number(state.manifest.episodeDuration));
                                         updateBufferBar();
                                     }
                                     updateStartupStagesUI({
@@ -7319,7 +7324,7 @@
                     if (t > 0 && typeof state !== 'undefined') {
                         state._lastKnownTime = t;
                     }
-                    if (isFinite(v.duration) && v.duration > 30 && typeof state !== 'undefined') {
+                    if (isFinite(v.duration) && v.duration > 30 && typeof state !== 'undefined' && v.duration > (state._lastKnownDuration || 0)) {
                         state._lastKnownDuration = v.duration;
                     }
                 });
