@@ -4487,6 +4487,9 @@
             state.subtitleTargetLang = targetLang;
             state.subtitleKeepExisting = keepExistingCues;
 
+            if (!state.playbackTicket && state.parsedSubtitleCues.length > 0) {
+                return;
+            }
             if (keepExistingCues) {
                 state.pendingUpgradeSubtitleTrackId = resolvedTrackId;
             } else {
