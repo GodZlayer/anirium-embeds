@@ -5912,7 +5912,8 @@
                     if (nativeBest && state.pendingUpgradeSubtitleTrackId !== nativeBest.id) {
                         console.info('[PlayerPro] Legenda nativa completa disponível — encerrando tradução:', nativeBest.id);
                         state.loadingSubtitleId = '';
-                        fetchSubtitleTrack(nativeBest.id, false, { keepExistingCues: state.parsedSubtitleCues.length > 0 });
+                        const replaceImmediately = Boolean(nativeBest.ready);
+                        fetchSubtitleTrack(nativeBest.id, replaceImmediately, { keepExistingCues: !replaceImmediately && state.parsedSubtitleCues.length > 0 });
                     }
                 }
 
@@ -6486,21 +6487,31 @@
                             reject(new Error('WebSocket fechado'));
                         }
                         if (!wsIntentionalClose) {
+                            let hasBufferedMedia = false;
+                            try {
+                                if (dom.video && dom.video.buffered && dom.video.buffered.length > 0) {
+                                    const bufEnd = dom.video.buffered.end(dom.video.buffered.length - 1);
+                                    hasBufferedMedia = bufEnd > (dom.video.currentTime || 0) + 1;
+                                }
+                            } catch {}
                             if (state.playbackTicket) {
                                 if (state.currentStreamUrl) {
                                     const position = getEpisodeTime();
                                     if (Number.isFinite(position) && position > 0) state.initialResumeTime = position;
                                 }
                                 state.playbackTicket = '';
-                                state.currentStreamUrl = '';
-                                state.manifest = null;
-                                state.requestedQuality = '';
-                                state.requestedQualitySourceCount = 0;
-                                state.requestedQualityPeerCount = 0;
-                                state.latestPeerCount = 0;
-                                state.probedSources = 0;
-                                state.qualitySourceCounts = {};
-                                state.hasResumed = false;
+                                window.__aniriumNeedsServiceRecovery = true;
+                                if (!hasBufferedMedia) {
+                                    state.currentStreamUrl = '';
+                                    state.manifest = null;
+                                    state.requestedQuality = '';
+                                    state.requestedQualitySourceCount = 0;
+                                    state.requestedQualityPeerCount = 0;
+                                    state.latestPeerCount = 0;
+                                    state.probedSources = 0;
+                                    state.qualitySourceCounts = {};
+                                    state.hasResumed = false;
+                                }
                                 state.isSeeking = false;
                                 state.pendingSeekTarget = null;
                                 state.pendingWsSeek = null;
