@@ -5448,6 +5448,7 @@
             );
             state.selectedQuality = q;
             if (!options || options.savePref !== false) {
+                state.userPickedQuality = true;
                 saveAccountPlayerPrefs({ quality: q });
             }
             if (isDowngradeWithBuffer) {
@@ -6507,6 +6508,13 @@
                                         state._lastKnownDuration = Number(state.manifest.episodeDuration);
                                         if (dom.timeTotal) dom.timeTotal.innerText = formatTime(Number(state.manifest.episodeDuration));
                                         updateBufferBar();
+                                    }
+                                    if (!state.userPickedQuality && !state.switchingQuality && state.currentStreamUrl && Array.isArray(state.manifest.qualities) && state.manifest.qualities.length > 0) {
+                                        const prefs = loadAccountPlayerPrefs();
+                                        const prefQ = prefs.quality || '1080p';
+                                        if (prefQ && state.selectedQuality && getQualityRank(prefQ) > getQualityRank(state.selectedQuality) && state.manifest.qualities.includes(prefQ)) {
+                                            selectQuality(prefQ, { savePref: false });
+                                        }
                                     }
                                     updateStartupStagesUI({
                                         totalSources: msg.payload.activeLinks,
