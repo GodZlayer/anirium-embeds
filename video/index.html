@@ -4534,7 +4534,7 @@
                     secondarySubLang: srvWork.secondarySubLang || srvAcct.secondarySubLang || localAcct.secondarySubLang || '',
                     subtitleMode: srvWork.subMode || srvAcct.subMode || localWork.subtitleMode || localAcct.subtitleMode || 'auto',
                     fallbackSubMode: srvAcct.fallbackSubMode || 'full',
-                    quality: srvWork.quality || srvAcct.quality || localWork.quality || localAcct.quality || '',
+                    quality: localWork.quality || srvWork.quality || localAcct.quality || srvAcct.quality || '',
                     secondaryQuality: srvAcct.secondaryQuality || '',
                     subtitleEnabled: localWork.subtitleEnabled ?? localAcct.subtitleEnabled,
                 };
@@ -5396,11 +5396,13 @@
             await syncStreamSelection(true);
         }
 
-        async function selectQuality(q) {
+        async function selectQuality(q, options = {}) {
             if (!q || state.selectedQuality === q) return;
             state.selectedQuality = q;
             state.switchingQuality = q;
-            saveAccountPlayerPrefs({ quality: q });
+            if (!options || options.savePref !== false) {
+                saveAccountPlayerPrefs({ quality: q });
+            }
             if (dom.video && !dom.video.paused) {
                 state.wasPlayingBeforeSwitch = true;
                 try { dom.video.pause(); } catch (e) {}
@@ -7227,14 +7229,21 @@
                         if (v.paused || v.ended || v.readyState >= 3) return;
                         const current = (typeof state !== 'undefined' && state.selectedQuality) || '';
                         if (current) markQualityHealth(current, 'stalled');
-                        if (Date.now() - lastAutoSwitchAt >= 10000) {
+                        if (Date.now() - lastAutoSwitchAt >= 10000 && !(typeof state !== 'undefined' && state.switchingQuality)) {
                             const quals = (typeof state !== 'undefined' && state.manifest && Array.isArray(state.manifest.qualities))
                                 ? state.manifest.qualities : [];
-                            const alt = quals.find(q => q && q !== current);
+                            const qRank = (q) => {
+                                const s = String(q || '').toLowerCase();
+                                if (s === '4k' || s === '2160p') return 2160;
+                                const m = s.match(/(\d+)p/);
+                                return m ? parseInt(m[1], 10) : 0;
+                            };
+                            const curRank = qRank(current);
+                            const alt = quals.find(q => q && q !== current && (curRank === 0 || qRank(q) < curRank));
                             if (alt && typeof selectQuality === 'function') {
                                 lastAutoSwitchAt = Date.now();
                                 markQualityHealth(alt, 'probing');
-                                selectQuality(alt);
+                                selectQuality(alt, { savePref: false });
                             }
                         }
                         // If still stalled after another 4s, return cleanly to 4-orb loading preserving resume time
