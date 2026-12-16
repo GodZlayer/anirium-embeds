@@ -4811,10 +4811,15 @@
                         el.style.cssText = pillStyle() + `text-align:${align};`;
 
                         let targetZone = c.zone || 'bottom';
+                        // Route bottom-region positioned cues (linePct >= 70 without explicit X pos)
+                        // into bottomLayer so they stack cleanly instead of overlapping bottomLayer.
+                        if (targetZone === 'pos' && c.linePct !== null && Number(c.linePct) >= 70 && (c.posPct === null || c.posPct === undefined || Math.abs(Number(c.posPct) - 50) <= 5)) {
+                            targetZone = 'bottom';
+                        }
                         if (targetZone === 'bottom' && visibleCues.length >= 2 && isTopSignCue(c)) {
                             targetZone = 'top';
                         }
-                        if ((targetZone === 'pos' || targetZone === 'top') && c.linePct !== null && posLayer) {
+                        if (targetZone === 'pos' && c.linePct !== null && posLayer) {
                             const anchor = c.anchor || (targetZone === 'top' ? 8 : 5);
                             const defaultLeft = [1, 4, 7].includes(anchor) ? 5 : ([3, 6, 9].includes(anchor) ? 95 : 50);
                             const leftPct = Math.max(0, Math.min(100, c.posPct ?? defaultLeft));
