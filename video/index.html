@@ -492,7 +492,7 @@
             top: 0;
             bottom: 0;
             width: 0%;
-            background: linear-gradient(90deg, #FFC766 0%, #FFA826 100%);
+            background: var(--accent);
             border-radius: 999px;
             box-shadow: 0 0 8px rgba(255, 199, 102, 0.8);
         }
@@ -504,7 +504,7 @@
             width: 13px;
             height: 13px;
             border-radius: 50%;
-            background: #FFC766;
+            background: var(--accent);
             box-shadow: 0 0 6px rgba(0,0,0,0.6);
             transform: translate(-50%, -50%) scale(0);
             transition: transform 0.15s ease;
@@ -1175,7 +1175,7 @@
         .party-room-pill {
             font-size: 11px;
             font-weight: 800;
-            color: #FFC766;
+            color: var(--accent);
             background: rgba(255, 199, 102, 0.14);
             border: 1px solid rgba(255, 199, 102, 0.35);
             padding: 3px 8px;
@@ -1202,7 +1202,7 @@
         }
         .party-msg-author {
             font-weight: 800;
-            color: #FFC766;
+            color: var(--accent);
             margin-right: 6px;
         }
         .party-msg-sys {
@@ -1231,7 +1231,7 @@
         }
         .party-chat-input:focus { border-color: rgba(255, 199, 102, 0.6); }
         .party-chat-send {
-            background: #FFC766;
+            background: var(--accent);
             color: #0B0E15;
             border: none;
             border-radius: 10px;
@@ -1241,7 +1241,7 @@
             cursor: pointer;
         }
         .party-btn-active {
-            color: #FFC766 !important;
+            color: var(--accent) !important;
             background: rgba(255, 199, 102, 0.16) !important;
             border-color: rgba(255, 199, 102, 0.45) !important;
         }
@@ -1285,7 +1285,7 @@
         <div id="seek-spinner">
             <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="spin-slow">
                 <circle cx="12" cy="12" r="10" stroke-opacity="0.25"></circle>
-                <path d="M12 2a10 10 0 0 1 10 10" stroke="#FFC766"></path>
+                <path d="M12 2a10 10 0 0 1 10 10" stroke="var(--accent)"></path>
             </svg>
         </div>
 
@@ -1294,7 +1294,7 @@
             <div class="orb-pulse">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="spin-slow">
                     <circle cx="12" cy="12" r="10" stroke-opacity="0.25"></circle>
-                    <path d="M12 2a10 10 0 0 1 10 10" stroke="#FFC766"></path>
+                    <path d="M12 2a10 10 0 0 1 10 10" stroke="var(--accent)"></path>
                 </svg>
             </div>
             <div style="max-width: 520px; display: flex; flex-direction: column; gap: 6px;">
