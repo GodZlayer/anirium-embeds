@@ -6449,6 +6449,10 @@
                                     if (!(Number(state.manifest.episodeDuration) > 0) && prevKnownDur > 0) {
                                         state.manifest.episodeDuration = prevKnownDur;
                                     }
+                                    if (Number(state.manifest.cachedEnd) > (state.serverCachedEnd || 0)) {
+                                        state.serverCachedEnd = Number(state.manifest.cachedEnd);
+                                        updateBufferBar();
+                                    }
                                     if (Number(state.manifest.episodeDuration) > 0) {
                                         state._lastKnownDuration = Number(state.manifest.episodeDuration);
                                         if (dom.timeTotal) dom.timeTotal.innerText = formatTime(Number(state.manifest.episodeDuration));
