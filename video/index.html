@@ -3575,7 +3575,12 @@
 
         function getKnownEpisodeDuration() {
             const manifestDur = Number(state.manifest?.episodeDuration || 0);
-            if (Number.isFinite(manifestDur) && manifestDur > 0) return manifestDur;
+            if (Number.isFinite(manifestDur) && manifestDur > 0) {
+                state._lastKnownDuration = manifestDur;
+                return manifestDur;
+            }
+            const lastDur = Number(state._lastKnownDuration || 0);
+            if (Number.isFinite(lastDur) && lastDur >= 60) return lastDur;
             const videoDur = Number(dom.video?.duration || 0);
             // Nunca exibir a duração parcial da janela HLS (ex.: 4s, 8s, 12s) como duração total do episódio
             if (Number.isFinite(videoDur) && videoDur >= 60) return videoDur;
