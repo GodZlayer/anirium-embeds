@@ -42,6 +42,33 @@
         .mono {
             font-family: var(--font-mono);
         }
+    </style>
+    <script>
+        // Apply last Service-delivered theme at 0ms before first paint (100% Service-sourced)
+        (function () {
+            try {
+                const raw = localStorage.getItem('anirium_service_theme');
+                if (!raw) return;
+                const t = JSON.parse(raw);
+                if (!t || typeof t !== 'object') return;
+                const r = document.documentElement.style;
+                if (t.bg) r.setProperty('--bg', t.bg);
+                if (t.card) r.setProperty('--surface', t.card);
+                if (t.sub) r.setProperty('--raised', t.sub);
+                if (t.gold) {
+                    r.setProperty('--accent', t.gold);
+                    r.setProperty('--gold', t.gold);
+                    r.setProperty('--border-hover', t.gold);
+                    r.setProperty('--accent-glow', t.gold + '40');
+                }
+                if (t.green) r.setProperty('--canon', t.green);
+                if (t.text) r.setProperty('--text', t.text);
+                if (t.muted) r.setProperty('--muted', t.muted);
+                if (t.border) r.setProperty('--border', t.border);
+            } catch {}
+        })();
+    </script>
+    <style>
 
         /* Container Principal do Player */
         #player-wrapper {
@@ -4769,13 +4796,24 @@
 
                     const usedPosCoords = [];
                     let bottomCount = 0;
-                    for (const c of visibleCues) {
+                    const isTopSignCue = (cue) => {
+                        if (!cue) return false;
+                        if (cue.role === 'complementary') return true;
+                        if (cue.linePct !== null && cue.linePct !== undefined && Number(cue.linePct) < 45) return true;
+                        const txt = String(cue.text || '').trim();
+                        return /^(\[|\(|【|「|♪|♫)/.test(txt);
+                    };
+                    for (let idx = 0; idx < visibleCues.length; idx++) {
+                        const c = visibleCues[idx];
                         const el = document.createElement('div');
                         el.innerHTML = escapeSubInline(c.text);
                         const align = c.align === 'start' || c.align === 'left' ? 'left' : (c.align === 'end' || c.align === 'right' ? 'right' : 'center');
                         el.style.cssText = pillStyle() + `text-align:${align};`;
 
-                        const targetZone = c.zone || 'bottom';
+                        let targetZone = c.zone || 'bottom';
+                        if (targetZone === 'bottom' && visibleCues.length >= 2 && isTopSignCue(c)) {
+                            targetZone = 'top';
+                        }
                         if ((targetZone === 'pos' || targetZone === 'top') && c.linePct !== null && posLayer) {
                             const anchor = c.anchor || (targetZone === 'top' ? 8 : 5);
                             const defaultLeft = [1, 4, 7].includes(anchor) ? 5 : ([3, 6, 9].includes(anchor) ? 95 : 50);
@@ -7031,6 +7069,7 @@
     <script>
         window.__aniriumApplyTheme = function (t) {
             if (!t || typeof t !== 'object') return;
+            try { localStorage.setItem('anirium_service_theme', JSON.stringify(t)); } catch {}
             const r = document.documentElement.style;
             if (t.bg) r.setProperty('--bg', t.bg);
             if (t.card) r.setProperty('--surface', t.card);
