@@ -4346,7 +4346,7 @@
                 resetSubtitleCacheState(committedKey);
             }
 
-            clearInFlightSubtitleBlock(committedKey, blockStart, !isPartial || isCompleteTrack);
+            clearInFlightSubtitleBlock(committedKey, blockStart, !isPartial || isCompleteTrack || String(p.trackId).startsWith('translated-'));
             for (const k of Object.keys(subtitleRetryCooldowns)) {
                 if (k.startsWith(`${committedKey}:`) && k.endsWith(`:${blockStart}`)) {
                     delete subtitleRetryCooldowns[k];
