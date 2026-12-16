@@ -5651,8 +5651,14 @@
                     startFragPrefetch: true,
                     lowLatencyMode: false,
                     manifestLoadingTimeOut: 10000,
+                    manifestLoadingMaxRetry: 6,
+                    manifestLoadingRetryDelay: 1000,
                     levelLoadingTimeOut: 10000,
-                    fragLoadingTimeOut: 20000
+                    levelLoadingMaxRetry: 8,
+                    levelLoadingRetryDelay: 1000,
+                    fragLoadingTimeOut: 20000,
+                    fragLoadingMaxRetry: 6,
+                    fragLoadingRetryDelay: 1000
                 };
                 const hls = new window.Hls(hlsConfig);
                 state.hls = hls;
@@ -5695,14 +5701,31 @@
                     }
                 });
 
+                hls.on(window.Hls.Events.FRAG_BUFFERED, () => {
+                    if (state.hls === hls && state.hlsRecoveryAttempts > 0) {
+                        state.hlsRecoveryAttempts = 0;
+                    }
+                });
+
                 hls.on(window.Hls.Events.ERROR, (event, data) => {
-                    if (!data || !data.fatal || state.hls !== hls) return;
-                    if (state.hlsRecoveryAttempts >= 3) return;
+                    if (!data || state.hls !== hls) return;
+                    if (!data.fatal) {
+                        if (data.details === window.Hls.ErrorDetails.BUFFER_STALLED_ERROR || data.details === window.Hls.ErrorDetails.BUFFER_NUDGE_ON_STALL) {
+                            nudgeActiveHlsPlaylistRefresh();
+                        }
+                        return;
+                    }
+                    if (state.hlsRecoveryAttempts >= 8) return;
                     state.hlsRecoveryAttempts++;
-                    console.warn('[PlayerPro HLS] Erro fatal recuperável:', data.type, data.details, 'tentativa:', state.hlsRecoveryAttempts);
+                    const attempt = state.hlsRecoveryAttempts;
+                    console.warn('[PlayerPro HLS] Erro fatal recuperável:', data.type, data.details, 'tentativa:', attempt);
                     if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR) {
-                        const resumeAt = Number.isFinite(dom.video?.currentTime) ? dom.video.currentTime : -1;
-                        hls.startLoad(resumeAt);
+                        const backoffMs = Math.min(2500, 750 * attempt);
+                        setTimeout(() => {
+                            if (state.hls !== hls) return;
+                            const resumeAt = Number.isFinite(dom.video?.currentTime) ? dom.video.currentTime : -1;
+                            hls.startLoad(resumeAt);
+                        }, backoffMs);
                     } else if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR) {
                         hls.recoverMediaError();
                     }
