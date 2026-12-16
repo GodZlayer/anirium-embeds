@@ -3358,13 +3358,52 @@
             return Math.max(0, stitchedEnd + offset);
         }
 
+        function getQualityRank(val) {
+            const s = String(val || '').toLowerCase();
+            if (s === '4k' || s === '2160p') return 2160;
+            const m = s.match(/(\d+)p/);
+            return m ? parseInt(m[1], 10) : 0;
+        }
+
+        function getDiskCachedEndForQuality(quality) {
+            const ranges = Array.isArray(state.manifest?.cachedRanges) ? state.manifest.cachedRanges : [];
+            if (ranges.length === 0) return 0;
+            const minRank = getQualityRank(quality);
+            const eligible = ranges
+                .filter(r => r && Number.isFinite(Number(r.start)) && Number.isFinite(Number(r.end)) && Number(r.end) > Number(r.start))
+                .filter(r => minRank === 0 || getQualityRank(r.quality) >= minRank)
+                .map(r => ({ start: Number(r.start), end: Number(r.end) }))
+                .sort((a, b) => a.start - b.start || b.end - a.end);
+            if (eligible.length === 0) return 0;
+            const pos = Math.max(0, getEpisodeTime() || 0);
+            let curEnd = 0;
+            let started = false;
+            for (const r of eligible) {
+                if (!started) {
+                    if (r.start <= pos + 4 && r.end > pos) {
+                        started = true;
+                        curEnd = r.end;
+                    } else if (r.start <= 4 && pos <= 4) {
+                        started = true;
+                        curEnd = r.end;
+                    }
+                } else if (r.start <= curEnd + 1) {
+                    if (r.end > curEnd) curEnd = r.end;
+                } else {
+                    break;
+                }
+            }
+            return curEnd;
+        }
+
         function updateBufferBar() {
             if (!dom.timelineBuffer) return;
             const dur = (state.manifest?.episodeDuration && state.manifest.episodeDuration > 0)
                 ? state.manifest.episodeDuration
                 : (Number.isFinite(dom.video?.duration) ? dom.video.duration : 0);
             if (!(dur > 0)) return;
-            const bufEnd = Math.max(getBrowserBufferedEnd(), state.serverCachedEnd || 0);
+            const diskEnd = getDiskCachedEndForQuality(state.selectedQuality);
+            const bufEnd = Math.max(getBrowserBufferedEnd(), state.serverCachedEnd || 0, diskEnd);
             const bufPct = Math.max(0, Math.min(100, (bufEnd / dur) * 100));
             dom.timelineBuffer.style.width = `${bufPct}%`;
         }
@@ -5399,14 +5438,8 @@
         async function selectQuality(q, options = {}) {
             if (!q || state.selectedQuality === q) return;
             const prevQuality = state.selectedQuality;
-            const qRank = (val) => {
-                const s = String(val || '').toLowerCase();
-                if (s === '4k' || s === '2160p') return 2160;
-                const m = s.match(/(\d+)p/);
-                return m ? parseInt(m[1], 10) : 0;
-            };
             const isDowngradeWithBuffer = Boolean(
-                prevQuality && qRank(q) > 0 && qRank(q) < qRank(prevQuality) &&
+                prevQuality && getQualityRank(q) > 0 && getQualityRank(q) < getQualityRank(prevQuality) &&
                 state.currentStreamUrl &&
                 (state.serverCachedEnd > (getEpisodeTime() || 0) + 2 || getBrowserBufferedEnd() > (getEpisodeTime() || 0) + 2)
             );
@@ -5415,12 +5448,19 @@
                 saveAccountPlayerPrefs({ quality: q });
             }
             if (isDowngradeWithBuffer) {
+                const diskEnd = getDiskCachedEndForQuality(q);
+                if (diskEnd > (state.serverCachedEnd || 0)) {
+                    state.serverCachedEnd = diskEnd;
+                }
+                updateBufferBar();
                 closeAllPopovers();
                 renderQualityMenu();
                 state.requestedQuality = '';
                 await syncStreamSelection(true);
                 return;
             }
+            state.serverCachedEnd = getDiskCachedEndForQuality(q);
+            updateBufferBar();
             state.switchingQuality = q;
             if (dom.video && !dom.video.paused) {
                 state.wasPlayingBeforeSwitch = true;
@@ -6449,8 +6489,9 @@
                                     if (!(Number(state.manifest.episodeDuration) > 0) && prevKnownDur > 0) {
                                         state.manifest.episodeDuration = prevKnownDur;
                                     }
-                                    if (Number(state.manifest.cachedEnd) > (state.serverCachedEnd || 0)) {
-                                        state.serverCachedEnd = Number(state.manifest.cachedEnd);
+                                    const qualDiskEnd = getDiskCachedEndForQuality(state.selectedQuality);
+                                    if (qualDiskEnd > (state.serverCachedEnd || 0)) {
+                                        state.serverCachedEnd = qualDiskEnd;
                                         updateBufferBar();
                                     }
                                     if (Number(state.manifest.episodeDuration) > 0) {
