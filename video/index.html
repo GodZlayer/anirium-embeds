@@ -2029,21 +2029,10 @@
             return String(template);
         }
 
-        function updateVersionBadge(serviceVer) {
-            const cleanSvcInput = String(serviceVer || '').trim().replace(/^v/i, '');
-            if (cleanSvcInput && typeof state !== 'undefined') {
-                state.serviceVersion = cleanSvcInput;
-            }
+        function updateVersionBadge() {
             if (typeof dom === 'undefined' || !dom.teleVersion) return;
             const cleanPlayer = String((typeof state !== 'undefined' && state.playerVersion) || '').trim().replace(/^v/i, '');
-            const cleanSvc = String((typeof state !== 'undefined' && state.serviceVersion) || '').trim().replace(/^v/i, '');
-            if (cleanPlayer && cleanSvc && cleanPlayer !== cleanSvc) {
-                dom.teleVersion.textContent = t('versionBoth', { player: cleanPlayer, service: cleanSvc });
-                dom.teleVersion.title = t('versionBothTitle', { player: cleanPlayer, service: cleanSvc });
-            } else if (cleanSvc) {
-                dom.teleVersion.textContent = t('versionSingle', { version: cleanSvc });
-                dom.teleVersion.title = t('versionServiceTitle', { version: cleanSvc });
-            } else if (cleanPlayer) {
+            if (cleanPlayer) {
                 dom.teleVersion.textContent = t('versionSingle', { version: cleanPlayer });
                 dom.teleVersion.title = t('versionPlayerTitle', { version: cleanPlayer });
             } else {
