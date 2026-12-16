@@ -1275,35 +1275,13 @@
                 <p id="overlay-status" class="mono" style="font-size: 11px; color: var(--muted); line-height: 1.5;" data-i18n="initializingMixer"></p>
             </div>
 
-            <!-- Painel Visual de Fluxo P2P (3+1 slots com ping, glow de peers e roleta de magnets) -->
-            <div id="startup-stages-panel" class="startup-stages-panel mono" style="padding: 16px; gap: 12px;">
-                <div class="p2p-flow-grid" id="p2p-flow-grid">
-                    <div class="p2p-slot searching" data-slot="0">
-                        <span class="p2p-ping"></span>
-                        <div class="p2p-reel"><span class="p2p-reel-item">1080p</span></div>
-                        <span class="p2p-peers-dot"></span>
-                    </div>
-                    <div class="p2p-slot searching" data-slot="1">
-                        <span class="p2p-ping"></span>
-                        <div class="p2p-reel"><span class="p2p-reel-item">1080p</span></div>
-                        <span class="p2p-peers-dot"></span>
-                    </div>
-                    <div class="p2p-slot searching" data-slot="2">
-                        <span class="p2p-ping"></span>
-                        <div class="p2p-reel"><span class="p2p-reel-item">720p</span></div>
-                        <span class="p2p-peers-dot"></span>
-                    </div>
-                    <div class="p2p-slot standby" data-slot="3">
-                        <span class="p2p-ping"></span>
-                        <div class="p2p-reel"><span class="p2p-reel-item">480p</span></div>
-                        <span class="p2p-peers-dot"></span>
-                    </div>
-                </div>
-                <div class="p2p-flow-meter">
-                    <span class="p2p-chip"><span class="p2p-dot gold"></span><span id="p2p-chip-links">0</span></span>
-                    <span class="p2p-chip"><span class="p2p-dot green"></span><span id="p2p-chip-peers">0</span></span>
-                    <div class="p2p-flow-track"><div id="p2p-flow-fill" class="p2p-flow-fill"></div></div>
-                    <span class="p2p-chip"><span id="p2p-chip-subs">0%</span></span>
+            <!-- Fluxo tátil puro de bolinhas (sem texto) — resposta em tempo real aos slots 1..4 do Anirium Service -->
+            <div id="startup-stages-panel" class="startup-stages-panel" style="background:transparent;border:0;box-shadow:none;padding:12px 0;align-items:center;justify-content:center;">
+                <div class="p2p-orbs" id="p2p-orbs" aria-label="P2P">
+                    <div class="p2p-orb-track" data-slot="0"><span class="p2p-orb standby"></span></div>
+                    <div class="p2p-orb-track" data-slot="1"><span class="p2p-orb standby"></span></div>
+                    <div class="p2p-orb-track" data-slot="2"><span class="p2p-orb standby"></span></div>
+                    <div class="p2p-orb-track" data-slot="3"><span class="p2p-orb standby"></span></div>
                 </div>
                 <!-- Legacy hidden telemetry hooks preserved for zero-breakage compatibility -->
                 <div style="display:none;" aria-hidden="true">
@@ -6212,6 +6190,11 @@
                                 return;
                             }
 
+                            if (msg.event === 'probe_slots') {
+                                if (typeof window.__aniriumProbeSlot === 'function') window.__aniriumProbeSlot(payload);
+                                return;
+                            }
+
                             if (msg.event === 'locale_changed') {
                                 if (payload.locale) setPlayerLanguage(payload.locale);
                                 return;
@@ -7001,82 +6984,41 @@
         .wp-chat-msg { background: rgba(255,255,255,0.05); border-radius: 10px; padding: 8px 10px; line-height: 1.35; word-break: break-word; }
         .wp-chat-author { font-weight: 700; color: #c4b5fd; }
         #wp-error { display: none; font-size: 12px; color: #fca5a5; background: rgba(220,38,38,0.15); border: 1px solid rgba(220,38,38,0.3); padding: 8px 10px; border-radius: 8px; }
-        .p2p-flow-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; width: 100%; }
-        .p2p-slot { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 14px; border-radius: 12px; background: #141419; border: 1px solid #2a2a32; overflow: hidden; transition: border-color .25s ease, box-shadow .25s ease, background .25s ease; }
-        .p2p-slot.searching { border-color: rgba(255,199,102,0.45); animation: anirium-peer-glow 1.8s ease-in-out infinite; }
-        .p2p-slot.locked { border-color: #65dda2; background: rgba(101,221,162,0.09); box-shadow: 0 0 18px rgba(101,221,162,0.28); animation: none; }
-        .p2p-slot.standby { opacity: 0.55; }
-        .p2p-ping { width: 8px; height: 8px; border-radius: 999px; background: #ffc766; position: relative; flex-shrink: 0; }
-        .p2p-slot.searching .p2p-ping::after { content: ''; position: absolute; inset: -4px; border-radius: 999px; border: 1.5px solid #ffc766; animation: anirium-ping-ring 1.4s cubic-bezier(0,0,0.2,1) infinite; }
-        .p2p-slot.locked .p2p-ping { background: #65dda2; box-shadow: 0 0 10px #65dda2; }
-        .p2p-reel { height: 20px; overflow: hidden; flex: 1; text-align: center; font-size: 12px; font-weight: 800; letter-spacing: 0.6px; color: #eadcc8; }
-        .p2p-reel-item { display: inline-block; line-height: 20px; }
-        .p2p-reel-item.rolling { animation: anirium-slot-roll 0.36s cubic-bezier(0.22, 1, 0.36, 1); }
-        .p2p-peers-dot { width: 6px; height: 6px; border-radius: 999px; background: rgba(255,199,102,0.35); flex-shrink: 0; }
-        .p2p-slot.searching .p2p-peers-dot { animation: anirium-blink 0.9s ease-in-out infinite alternate; }
-        .p2p-slot.locked .p2p-peers-dot { background: #65dda2; animation: none; }
-        .p2p-flow-meter { display: flex; align-items: center; gap: 10px; width: 100%; }
-        .p2p-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; color: #c4c4ce; background: #141419; border: 1px solid #2a2a32; border-radius: 999px; padding: 4px 10px; }
-        .p2p-dot { width: 6px; height: 6px; border-radius: 999px; }
-        .p2p-dot.gold { background: #ffc766; }
-        .p2p-dot.green { background: #65dda2; }
-        .p2p-flow-track { flex: 1; height: 4px; border-radius: 999px; background: #22222a; overflow: hidden; }
-        .p2p-flow-fill { height: 100%; width: 22%; border-radius: 999px; background: linear-gradient(90deg, #ffc766, #65dda2); transition: width .35s ease; }
-        @keyframes anirium-peer-glow { 0%, 100% { box-shadow: 0 0 0 rgba(255,199,102,0); } 50% { box-shadow: 0 0 16px rgba(255,199,102,0.28); } }
-        @keyframes anirium-ping-ring { 0% { transform: scale(0.7); opacity: 0.9; } 100% { transform: scale(2.4); opacity: 0; } }
-        @keyframes anirium-slot-roll { 0% { transform: translateY(-100%); opacity: 0; } 100% { transform: translateY(0); opacity: 1; } }
-        @keyframes anirium-blink { 0% { opacity: 0.25; } 100% { opacity: 1; } }
+        .p2p-orbs { display: flex; align-items: center; justify-content: center; gap: 20px; padding: 10px 0; }
+        .p2p-orb-track { width: 28px; height: 34px; display: grid; place-items: center; overflow: hidden; }
+        .p2p-orb { width: 12px; height: 12px; border-radius: 999px; background: #3a3a44; transition: background .2s ease, transform .2s ease, box-shadow .2s ease, opacity .2s ease; position: relative; }
+        .p2p-orb.standby { background: #3a3a44; opacity: 0.45; transform: scale(0.85); }
+        .p2p-orb.probing { background: #ffc766; opacity: 1; animation: anirium-orb-glow 1.2s ease-in-out infinite; }
+        .p2p-orb.probing::after { content: ''; position: absolute; inset: -5px; border-radius: 999px; border: 1.5px solid rgba(255,199,102,0.75); animation: anirium-orb-ping 1.2s cubic-bezier(0,0,0.2,1) infinite; }
+        .p2p-orb.rolling { animation: anirium-orb-roll 0.34s cubic-bezier(0.22, 1, 0.36, 1); }
+        .p2p-orb.locked { background: #65dda2; opacity: 1; transform: scale(1.22); box-shadow: 0 0 18px rgba(101,221,162,0.85); animation: none; }
+        @keyframes anirium-orb-glow { 0%, 100% { box-shadow: 0 0 4px rgba(255,199,102,0.35); transform: scale(0.95); } 50% { box-shadow: 0 0 18px rgba(255,199,102,0.9); transform: scale(1.12); } }
+        @keyframes anirium-orb-ping { 0% { transform: scale(0.75); opacity: 0.9; } 100% { transform: scale(2.1); opacity: 0; } }
+        @keyframes anirium-orb-roll { 0% { transform: translateY(-20px) scale(0.7); opacity: 0; } 100% { transform: translateY(0) scale(1); opacity: 1; } }
     </style>
     <script>
-        (function () {
-            const labels = ['1080p', '720p', '480p', '4K', 'H264', 'P2P'];
-            let tick = 0;
-            window.setInterval(() => {
-                const overlay = document.getElementById('central-overlay');
-                if (!overlay || overlay.style.display === 'none') return;
-                const slots = document.querySelectorAll('#p2p-flow-grid .p2p-slot');
-                if (!slots.length) return;
-                const links = (typeof state !== 'undefined' && state.lastTelemetryLinks) || 0;
-                const peers = (typeof state !== 'undefined' && state.lastTelemetryPeers) || 0;
-                const subsEl = document.getElementById('st-badge-subs');
-                const subsText = subsEl ? subsEl.textContent : '0%';
-                const chipLinks = document.getElementById('p2p-chip-links');
-                const chipPeers = document.getElementById('p2p-chip-peers');
-                const chipSubs = document.getElementById('p2p-chip-subs');
-                const fill = document.getElementById('p2p-flow-fill');
-                if (chipLinks) chipLinks.textContent = String(links);
-                if (chipPeers) chipPeers.textContent = String(peers);
-                if (chipSubs) chipSubs.textContent = subsText || '0%';
-                const hasWinner = Boolean(typeof state !== 'undefined' && state.currentStreamUrl);
-                if (fill) {
-                    const pct = hasWinner ? 100 : Math.min(88, 18 + Math.min(40, links * 2) + Math.min(30, peers));
-                    fill.style.width = pct + '%';
-                }
-                const targetIdx = tick % slots.length;
-                tick++;
-                slots.forEach((slot, idx) => {
-                    if (hasWinner && idx === 0) {
-                        slot.className = 'p2p-slot locked';
-                        const item = slot.querySelector('.p2p-reel-item');
-                        if (item) item.textContent = (state.selectedQuality || '1080p').toUpperCase();
-                        return;
-                    }
-                    slot.className = idx < 3 ? 'p2p-slot searching' : (links > 0 ? 'p2p-slot searching' : 'p2p-slot standby');
-                    if (idx === targetIdx && !hasWinner) {
-                        const item = slot.querySelector('.p2p-reel-item');
-                        if (item) {
-                            item.classList.remove('rolling');
-                            void item.offsetWidth;
-                            const quals = (typeof state !== 'undefined' && state.manifest && Array.isArray(state.manifest.qualities) && state.manifest.qualities.length)
-                                ? state.manifest.qualities
-                                : labels;
-                            item.textContent = String(quals[(tick + idx) % quals.length]).toUpperCase();
-                            item.classList.add('rolling');
-                        }
-                    }
-                });
-            }, 900);
-        })();
+        window.__aniriumProbeSlot = function (payload) {
+            if (!payload || typeof payload !== 'object') return;
+            const slotIdx = Number(payload.slot);
+            const nextState = String(payload.state || 'standby');
+            const track = document.querySelector('#p2p-orbs .p2p-orb-track[data-slot="' + slotIdx + '"]');
+            if (!track) return;
+            const orb = track.querySelector('.p2p-orb');
+            if (!orb) return;
+            if (nextState === 'rolling') {
+                orb.className = 'p2p-orb probing';
+                void orb.offsetWidth;
+                orb.classList.add('rolling');
+                return;
+            }
+            if (nextState === 'probing') {
+                orb.className = 'p2p-orb probing';
+            } else if (nextState === 'locked') {
+                orb.className = 'p2p-orb locked';
+            } else {
+                orb.className = 'p2p-orb standby';
+            }
+        };
     </script>
 
     <aside id="wp-drawer" aria-label="Watch Party e Chat">
