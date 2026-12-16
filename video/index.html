@@ -6821,12 +6821,20 @@
                     showActionFeedback('center', dom.video.paused ? '❚❚' : '▶');
                     break;
                 case 'ArrowLeft':
+                    e.preventDefault();
+                    seekRelative(-5);
+                    showActionFeedback('left', '❮❮ 5s');
+                    break;
                 case 'KeyJ':
                     e.preventDefault();
                     seekRelative(-10);
                     showActionFeedback('left', '❮❮ 10s');
                     break;
                 case 'ArrowRight':
+                    e.preventDefault();
+                    seekRelative(5);
+                    showActionFeedback('right', '5s ❯❯');
+                    break;
                 case 'KeyL':
                     e.preventDefault();
                     seekRelative(10);
