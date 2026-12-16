@@ -1275,9 +1275,10 @@
                 <p id="overlay-status" class="mono" style="font-size: 11px; color: var(--muted); line-height: 1.5;" data-i18n="initializingMixer"></p>
             </div>
 
-            <!-- Fluxo tátil puro de bolinhas (sem texto) — resposta em tempo real aos slots 1..4 do Anirium Service -->
+            <!-- Fluxo tátil puro de bolinhas (sem texto) — inicia em bola multicor neutra até o handshake WS com o Service -->
             <div id="startup-stages-panel" class="startup-stages-panel" style="background:transparent;border:0;box-shadow:none;padding:12px 0;align-items:center;justify-content:center;">
-                <div class="p2p-orbs" id="p2p-orbs" aria-label="P2P">
+                <div id="p2p-handshake-orb" class="p2p-handshake-orb" aria-label="Handshake"></div>
+                <div class="p2p-orbs" id="p2p-orbs" aria-label="P2P" style="display:none;">
                     <div class="p2p-orb-track" data-slot="0"><span class="p2p-orb standby"></span></div>
                     <div class="p2p-orb-track" data-slot="1"><span class="p2p-orb standby"></span></div>
                     <div class="p2p-orb-track" data-slot="2"><span class="p2p-orb standby"></span></div>
@@ -6194,6 +6195,10 @@
                                 if (payload.theme && typeof window.__aniriumApplyTheme === 'function') {
                                     window.__aniriumApplyTheme(payload.theme);
                                 }
+                                const hsOrb = document.getElementById('p2p-handshake-orb');
+                                const orbs = document.getElementById('p2p-orbs');
+                                if (hsOrb) hsOrb.style.display = 'none';
+                                if (orbs) orbs.style.display = 'flex';
                                 if (window.__aniriumNeedsServiceRecovery) {
                                     window.__aniriumNeedsServiceRecovery = false;
                                     if (typeof hlsInstance !== 'undefined' && hlsInstance && state.currentStreamUrl && dom.video && !dom.video.error) {
@@ -7009,6 +7014,9 @@
         .wp-chat-msg { background: rgba(255,255,255,0.05); border-radius: 10px; padding: 8px 10px; line-height: 1.35; word-break: break-word; }
         .wp-chat-author { font-weight: 700; color: #c4b5fd; }
         #wp-error { display: none; font-size: 12px; color: #fca5a5; background: rgba(220,38,38,0.15); border: 1px solid rgba(220,38,38,0.3); padding: 8px 10px; border-radius: 8px; }
+        .p2p-handshake-orb { width: 22px; height: 22px; border-radius: 999px; background: conic-gradient(from 0deg, #ff6b6b, #ffc766, #65dda2, #60a5fa, #c084fc, #ff6b6b); box-shadow: 0 0 22px rgba(255,255,255,0.28); animation: anirium-float-orb 1.8s ease-in-out infinite, anirium-spin-orb 2.4s linear infinite; }
+        @keyframes anirium-float-orb { 0%, 100% { transform: translateY(0) scale(0.95); } 50% { transform: translateY(-7px) scale(1.1); } }
+        @keyframes anirium-spin-orb { from { filter: hue-rotate(0deg); } to { filter: hue-rotate(360deg); } }
         .p2p-orbs { display: flex; align-items: center; justify-content: center; gap: 22px; padding: 12px 0; }
         .p2p-orb-track { width: 32px; height: 40px; display: grid; place-items: center; overflow: hidden; }
         .p2p-orb { width: 13px; height: 13px; border-radius: 999px; background: #3a3a44; transition: background .2s ease, transform .2s ease, box-shadow .2s ease, opacity .2s ease; position: relative; will-change: transform, box-shadow; }
