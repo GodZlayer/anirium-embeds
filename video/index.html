@@ -3070,10 +3070,7 @@
                 state.selectedSubtitleTrackId !== 'off' &&
                 (state.subtitleTracks.length > 0 || !state.discoveryComplete);
             const subReady = !needsSub ||
-                state.subtitleReadyForStartup ||
-                Boolean(state.loadedSubtitleKey) ||
-                reason === 'timeout' ||
-                reason === 'sub_error_exhausted';
+                (Boolean(state.selectedSubtitleTrackId) && getSubtitleCoverageAhead(getSubtitleTargetTime()) > 0.15);
             if (!subReady) {
                 updateStartupStagesUI();
                 return;
@@ -4238,35 +4235,50 @@
             ensureSubtitlesForTime(currentTime, { fast: true });
         }
 
+        function sliceSubtitleForTranslation(vtt, start, span = 60) {
+            const parseTime = value => value.split(':').reduce((total, part) => total * 60 + Number(part.replace(',', '.')), 0);
+            const formatTime = value => {
+                const ms = Math.max(0, Math.round(value * 1000));
+                return `${String(Math.floor(ms / 3600000)).padStart(2, '0')}:${String(Math.floor(ms / 60000) % 60).padStart(2, '0')}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}.${String(ms % 1000).padStart(3, '0')}`;
+            };
+            const blocks = String(vtt || '').replace(/\r\n?/g, '\n').split(/\n\s*\n/);
+            const selected = [];
+            for (const block of blocks) {
+                const match = block.match(/(\d{2}:)?\d{2}:\d{2}[.,]\d{3}\s*-->\s*((?:\d{2}:)?\d{2}:\d{2}[.,]\d{3})/);
+                if (!match) continue;
+                const parts = match[0].split(/\s*-->\s*/);
+                const cueStart = parseTime(parts[0]), cueEnd = parseTime(parts[1]);
+                if (!Number.isFinite(cueStart) || !Number.isFinite(cueEnd) || cueEnd <= start || cueStart >= start + span) continue;
+                selected.push(block.replace(match[0], `${formatTime(Math.max(0, cueStart - start))} --> ${formatTime(Math.min(span, cueEnd - start))}`));
+            }
+            return `WEBVTT\n\n${selected.join('\n\n')}\n\n`;
+        }
+
         async function handleWSSubtitleDataWithAutoTranslate(p) {
-            if (!p || !p.vtt || !String(p.vtt).includes('-->')) {
-                handleWSSubtitleData(p);
-                return;
+            const match = String(p?.trackId || '').match(/^translated-([^:]+):/i);
+            if (!match) { handleWSSubtitleData(p); return; }
+            if (p.trackId !== state.selectedSubtitleTrackId && p.trackId !== state.pendingUpgradeSubtitleTrackId) return;
+            let payload = p;
+            if (p.complete) {
+                const start = Math.floor(Math.max(0, getSubtitleTargetTime()) / 60) * 60;
+                payload = { ...p, vtt: sliceSubtitleForTranslation(p.vtt, start), complete: false, partial: false, blockStart: start, offset: start };
             }
-            const wantedLang = canonicalSubLang(state.subtitleTargetLang || 'por');
-            const tracks = Array.isArray(state.manifest?.subtitleTracks) ? state.manifest.subtitleTracks : [];
-            const track = tracks.find(t => t.id === p.trackId);
-            const trackLang = canonicalSubLang(track?.language || '');
-            const hasNativeWanted = tracks.some(t => canonicalSubLang(t.language) === wantedLang);
-            if (!hasNativeWanted && trackLang && wantedLang && trackLang !== wantedLang) {
-                try {
-                    const resp = await fetch(`${SERVICE_HTTP_ORIGIN}/api/subtitle/translate`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ vtt: p.vtt, targetLang: wantedLang })
-                    });
-                    if (resp.ok) {
-                        const data = await resp.json();
-                        if (data && data.translated && data.vtt) {
-                            handleWSSubtitleData({ ...p, vtt: data.vtt });
-                            return;
-                        }
-                    }
-                } catch (err) {
-                    console.warn('[PlayerPro] Auto-tradução indisponível, exibindo original:', err);
+            if (!String(payload.vtt || '').includes('-->')) { handleWSSubtitleData(payload); return; }
+            try {
+                const resp = await fetch(`${SERVICE_HTTP_ORIGIN}/api/subtitle/translate`, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ vtt: payload.vtt, targetLang: match[1] })
+                });
+                const data = resp.ok ? await resp.json() : null;
+                if (data?.translated && data.vtt && (p.trackId === state.selectedSubtitleTrackId || p.trackId === state.pendingUpgradeSubtitleTrackId)) {
+                    handleWSSubtitleData({ ...payload, vtt: data.vtt });
+                    evaluatePlaybackProgressGate();
+                    return;
                 }
+            } catch (err) { console.warn('[PlayerPro] Tradução de legenda indisponível:', err); }
+            if (p.trackId === state.selectedSubtitleTrackId) {
+                handleWSSubtitleError({ trackId: p.trackId, blockStart: payload.blockStart, status: 504, reason: 'translation_unavailable' });
             }
-            handleWSSubtitleData(p);
         }
 
         function handleWSSubtitleData(p) {
@@ -4377,7 +4389,7 @@
                     const wantedLang = canonicalSubLang(state.subtitleTargetLang || 'por');
                     const candidates = state.manifest.subtitleTracks.filter(t => !tried.has(t.id));
                     const sameLangAlt = selectBestSubtitleTrack(candidates.filter(t => canonicalSubLang(t.language) === wantedLang));
-                    const alt = sameLangAlt || selectBestSubtitleTrack(candidates);
+                    const alt = sameLangAlt;
                     if (alt) {
                         state.subtitleFallbackCount = (state.subtitleFallbackCount || 0) + 1;
                         tried.add(alt.id);
@@ -4402,7 +4414,8 @@
             const atAligned = Math.floor(Math.max(blockStart, targetNow) / 4) * 4;
             subtitleRetryCooldowns[`${trackKey}:fast:${atAligned}:${blockStart}`] = Date.now() + 2000;
             subtitleRetryCooldowns[`${trackKey}:full:${blockStart}`] = Date.now() + 2000;
-            releaseStartupGateIfReady('sub_error_exhausted');
+            state.loadingSubtitleId = p.trackId;
+            evaluatePlaybackProgressGate();
             setTimeout(() => {
                 if (state.selectedSubtitleTrackId === p.trackId) {
                     const retryTime = getSubtitleTargetTime();
@@ -4440,7 +4453,7 @@
             }
 
             const targetTrack = state.manifest && Array.isArray(state.manifest.subtitleTracks)
-                ? (state.manifest.subtitleTracks.find(t => t.id === trackId) || state.manifest.subtitleTracks[0])
+                ? state.manifest.subtitleTracks.find(t => t.id === trackId)
                 : null;
             const targetLang = targetTrack?.language || (trackId.includes('por') || trackId.includes('pt') ? 'por' : 'und');
             if (force) saveAccountPlayerPrefs({ subtitleEnabled: true, subtitleLang: targetLang });
@@ -4469,7 +4482,7 @@
                 if (!exact) {
                     const wantedCanon = canonicalSubLang(targetLang);
                     const langMatch = state.manifest.subtitleTracks.find(t => canonicalSubLang(t.language) === wantedCanon || (t.id && t.id.includes(wantedCanon)));
-                    const fallback = langMatch || selectBestSubtitleTrack(state.manifest.subtitleTracks) || state.manifest.subtitleTracks[0];
+                    const fallback = langMatch;
                     if (fallback) {
                         resolvedTrackId = fallback.id;
                         if (!keepExistingCues) {
@@ -4940,6 +4953,7 @@
                 text.innerText = message || 'Carregando...';
                 overlay.style.display = 'flex';
                 mediaSwitchSafetyTimer = setTimeout(() => {
+                    if (playbackGateHold.active) return;
                     overlay.style.display = 'none';
                     state.switchingQuality = '';
                     state.switchingAudio = '';
@@ -4973,7 +4987,7 @@
             const activeSub = state.selectedSubtitleTrackId && state.selectedSubtitleTrackId !== 'off' && !(typeof isComplementaryAutoModeActive === 'function' && isComplementaryAutoModeActive());
 
             let blockReason = '';
-            if (activeSub && state.loadingSubtitleId && state.loadingSubtitleId === state.selectedSubtitleTrackId) {
+            if (activeSub) {
                 const covAhead = getSubtitleCoverageAhead(epTime);
                 const nearEnd = epDur > 0 && (epDur - epTime) <= 1.0;
                 if (!nearEnd && covAhead <= 0.15) {
@@ -4984,12 +4998,13 @@
             }
 
             if (blockReason) {
+                const wasPlaying = !dom.video.paused && !dom.video.ended;
+                if (wasPlaying) {
+                    playbackGateHold.resumeOnClear = true;
+                    try { dom.video.pause(); } catch {}
+                }
                 if (!playbackGateHold.active || playbackGateHold.reason !== blockReason) {
-                    const wasPlaying = !dom.video.paused && !dom.video.ended;
-                    if (wasPlaying) {
-                        playbackGateHold.resumeOnClear = true;
-                        try { dom.video.pause(); } catch {}
-                    }
+                    if (!state.initialPlaybackStarted && !dom.video.ended) playbackGateHold.resumeOnClear = true;
                     playbackGateHold.active = true;
                     playbackGateHold.reason = blockReason;
                     setMediaSwitchLoading(true, blockReason);
@@ -5857,7 +5872,8 @@
 
             if (state.selectedSubtitleTrackId !== 'off' && state.playbackTicket && Array.isArray(state.subtitleTracks) && state.subtitleTracks.length > 0) {
                 if (!state.selectedSubtitleTrackId) {
-                    const best = selectBestSubtitleTrack(state.subtitleTracks);
+                    const preferred = canonicalSubLang(state.subtitleTargetLang || loadAccountPlayerPrefs().subtitleLang || 'por');
+                    const best = selectBestSubtitleTrack(state.subtitleTracks.filter(t => canonicalSubLang(t.language) === preferred));
                     if (best) {
                         state.selectedSubtitleTrackId = best.id;
                         fetchSubtitleTrack(best.id, false);
@@ -5873,6 +5889,7 @@
         }
 
         dom.video.addEventListener('playing', () => {
+            evaluatePlaybackProgressGate();
             state.hlsRecoveryAttempts = 0;
             if (dom.seekSpinner) dom.seekSpinner.style.display = 'none';
             updateSubtitleCue(getEpisodeTime());
@@ -6009,7 +6026,7 @@
                     accountPrefs.secondarySubLang ? canonicalSubLang(accountPrefs.secondarySubLang) : '',
                     'por'
                 ].filter(Boolean);
-                const prefLang = prefLangs.find(lang => state.subtitleTracks.some(t => canonicalSubLang(t.language) === lang)) || prefLangs[0] || 'por';
+                const prefLang = prefLangs[0] || 'por';
                 const prefTracks = state.subtitleTracks.filter(t => canonicalSubLang(t.language) === prefLang);
                 const bestPorTrack = prefTracks.length > 0 ? selectBestSubtitleTrack(prefTracks) : null;
                 const currentTrack = state.subtitleTracks.find(t => t.id === state.selectedSubtitleTrackId);
@@ -6028,13 +6045,8 @@
                         (t.ready || t.kind === 'external' || t.kind === 'sidecar')
                     );
                     const nativeBest = nativePool.length > 0 ? selectBestSubtitleTrack(nativePool) : null;
-                    if (nativeBest && state.selectedSubtitleTrackId !== nativeBest.id) {
-                        console.info('[PlayerPro] Legenda nativa completa disponível — encerrando tradução:', nativeBest.id);
-                        state.loadingSubtitleId = '';
-                        state.selectedSubtitleTrackId = nativeBest.id;
-                        state.pendingUpgradeSubtitleTrackId = '';
-                        renderSubMenu();
-                        fetchSubtitleTrack(nativeBest.id, true, { keepExistingCues: false });
+                    if (nativeBest && state.pendingUpgradeSubtitleTrackId !== nativeBest.id) {
+                        fetchSubtitleTrack(nativeBest.id, false, { keepExistingCues: true });
                     }
                 }
 
@@ -6043,7 +6055,7 @@
                     : '';
                 const selectedNotYetRequested = Boolean(expectedTrackKey && state.loadedSubtitleTrackKey !== expectedTrackKey && state.parsedSubtitleCues.length === 0 && !isFetchingSubtitle);
                 if (!state.selectedSubtitleTrackId || (!activeTrackExists && state.parsedSubtitleCues.length === 0 && !isFetchingSubtitle)) {
-                    const best = bestPorTrack || selectBestSubtitleTrack(state.subtitleTracks);
+                    const best = bestPorTrack;
                     if (best) {
                         state.selectedSubtitleTrackId = best.id;
                         fetchSubtitleTrack(best.id, false);
@@ -6531,7 +6543,7 @@
                                 if (msg.generation && state.playbackGeneration && Number(msg.generation) !== state.playbackGeneration) return;
                                 state.loadingSubtitleId = '';
                                 renderSubMenu();
-                                handleWSSubtitleData(payload);
+                                handleWSSubtitleDataWithAutoTranslate(payload);
                                 if (typeof evaluatePlaybackProgressGate === 'function') evaluatePlaybackProgressGate();
                             } else if (msg.event === 'subtitle_pending') {
                                 if (!state.playbackTicket) return;
@@ -6552,10 +6564,6 @@
                                 if (!state.playbackTicket) return;
                                 state.loadingSubtitleId = '';
                                 if (!state.switchingMedia) setMediaSwitchLoading(false);
-                                if (state.wasPlayingBeforeSubLoad) {
-                                    state.wasPlayingBeforeSubLoad = false;
-                                    if (dom.video && dom.video.paused) dom.video.play().catch(() => {});
-                                }
                                 renderSubMenu();
                                 handleWSSubtitleError(payload);
                             } else if (msg.event === 'subtitle_ready') {
