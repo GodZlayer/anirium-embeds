@@ -5,7 +5,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
     <title>Anirium Player Pro — Reprodutor Soberano</title>
-    <script src="https://godzlayer.github.io/anirium-embeds/video/hls.min.js"></script>
+    <script src="/addons/player-pro/hls.min.js"></script>
     <style>
         :root {
             --bg: #07080C;
@@ -3895,6 +3895,7 @@
         }
 
         let subtitleRetryCooldowns = {};
+        const translatedRequestOffsets = new Map();
 
         function resetSubtitleCacheState(nextTrackKey = '') {
             state.loadedSubtitleTrackKey = nextTrackKey;
@@ -4157,6 +4158,10 @@
             delete subtitleRetryCooldowns[coolKey];
             const requestId = `sub-${++wsRequestSeq}-${Date.now()}`;
             state.inFlightSubtitleRequests.set(reqKey, Date.now());
+            if (String(trackId).startsWith('translated-')) {
+                if (translatedRequestOffsets.size > 256) translatedRequestOffsets.clear();
+                translatedRequestOffsets.set(requestId, Number.isFinite(atSeconds) ? atSeconds : blockStart);
+            }
             const sent = wsSend({
                 action: 'get_subtitle',
                 requestId,
@@ -4191,6 +4196,19 @@
             const blockStart = Math.floor(timeSec / 60) * 60;
             const hasCompleteBlock = state.completeSubtitleBlocks instanceof Set && state.completeSubtitleBlocks.has(blockStart);
             const coveredNow = isSubtitleTimeCovered(blockStart, timeSec);
+
+            if (String(state.selectedSubtitleTrackId).startsWith('translated-')) {
+                const ahead = getSubtitleCoverageAhead(timeSec);
+                if (ahead <= 4) {
+                    const next = ahead > 0 ? timeSec + ahead + 0.01 : timeSec;
+                    const nextStart = Math.floor(next / 30) * 30;
+                    const nextBlock = Math.floor(nextStart / 60) * 60;
+                    requestSubtitleBlockWS(state.selectedSubtitleTrackId, nextBlock, {
+                        fast: false, atSeconds: nextStart, immediate, prefetch: ahead > 0
+                    });
+                }
+                return;
+            }
 
             // Stage 1: If the current timestamp is not covered yet, request ONLY the 16s fast-head first
             // so no concurrent 60s FFmpeg extraction competes with it on the torrent file.
@@ -4235,7 +4253,7 @@
             ensureSubtitlesForTime(currentTime, { fast: true });
         }
 
-        function sliceSubtitleForTranslation(vtt, start, span = 60) {
+        function sliceSubtitleForTranslation(vtt, start, span = 30) {
             const parseTime = value => value.split(':').reduce((total, part) => total * 60 + Number(part.replace(',', '.')), 0);
             const formatTime = value => {
                 const ms = Math.max(0, Math.round(value * 1000));
@@ -4258,11 +4276,13 @@
             const match = String(p?.trackId || '').match(/^translated-([^:]+):/i);
             if (!match) { handleWSSubtitleData(p); return; }
             if (p.trackId !== state.selectedSubtitleTrackId && p.trackId !== state.pendingUpgradeSubtitleTrackId) return;
-            let payload = p;
-            if (p.complete) {
-                const start = Math.floor(Math.max(0, getSubtitleTargetTime()) / 60) * 60;
-                payload = { ...p, vtt: sliceSubtitleForTranslation(p.vtt, start), complete: false, partial: false, blockStart: start, offset: start };
-            }
+            const requestedAt = translatedRequestOffsets.get(p.requestId);
+            translatedRequestOffsets.delete(p.requestId);
+            const start = Math.floor(Math.max(0, Number.isFinite(requestedAt) ? requestedAt : getSubtitleTargetTime()) / 30) * 30;
+            const sourceOffset = p.complete ? 0 : Math.max(0, Number(p.offset) || 0);
+            const span = Math.min(30, Math.max(0, (p.partial && Number.isFinite(Number(p.coverageEnd)) ? Number(p.coverageEnd) : sourceOffset + (p.complete ? 86400 : 60)) - start));
+            if (span <= 0 || start < sourceOffset) return;
+            const payload = { ...p, vtt: sliceSubtitleForTranslation(p.vtt, start - sourceOffset, span), complete: false, partial: true, blockStart: Math.floor(start / 60) * 60, offset: start, coverageEnd: start + span };
             if (!String(payload.vtt || '').includes('-->')) { handleWSSubtitleData(payload); return; }
             try {
                 const resp = await fetch(`${SERVICE_HTTP_ORIGIN}/api/subtitle/translate`, {
@@ -4305,6 +4325,9 @@
             const rawCovEnd = Number(p.coverageEnd);
             const sliceEnd = Number.isFinite(rawCovEnd) && rawCovEnd > offset ? rawCovEnd : (offset + 16);
 
+            if (isCurrent && !String(p.trackId).startsWith('translated-') && String(state.pendingUpgradeSubtitleTrackId || '').startsWith('translated-')) {
+                state.pendingUpgradeSubtitleTrackId = '';
+            }
             if (isPendingUpgrade) {
                 state.selectedSubtitleTrackId = p.trackId;
                 state.pendingUpgradeSubtitleTrackId = '';
@@ -4519,7 +4542,15 @@
             subtitleFetchSafetyTimer = setTimeout(() => { isFetchingSubtitle = false; }, 15000);
 
             console.info('[PlayerPro WS] Solicitando faixa de legenda rápida:', resolvedTrackId, 'start:', initialBlock, 'Idioma:', targetLang);
-            const sentFast = requestSubtitleBlockWS(resolvedTrackId, initialBlock, { fast: true, atSeconds: targetNow, immediate: true });
+            const sentFast = requestSubtitleBlockWS(resolvedTrackId, initialBlock, { fast: !String(resolvedTrackId).startsWith('translated-'), atSeconds: targetNow, immediate: true });
+            if (sentFast && !keepExistingCues && !String(resolvedTrackId).startsWith('translated-')) {
+                const translated = (state.manifest?.subtitleTracks || []).find(t =>
+                    String(t.id || '').startsWith('translated-') && canonicalSubLang(t.language) === canonicalSubLang(targetLang)
+                );
+                if (translated && translated.id !== state.pendingUpgradeSubtitleTrackId) {
+                    fetchSubtitleTrack(translated.id, false, { keepExistingCues: true });
+                }
+            }
             if (!sentFast) {
                 isFetchingSubtitle = false;
                 if (subtitleFetchSafetyTimer) {
@@ -6761,7 +6792,7 @@
             }
 
             if (!state.playerVersion && typeof fetch === 'function') {
-                fetch('https://godzlayer.github.io/anirium-embeds/manifest.json', { cache: 'no-store' })
+                fetch('/addons/player-pro/manifest.json', { cache: 'no-store' })
                     .then(r => r.ok ? r.json() : null)
                     .then(m => {
                         const ver = String(m?.version || '').trim().replace(/^v/i, '');

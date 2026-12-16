@@ -33,7 +33,7 @@ test("translation fallback uses only the requested interval and never exposes un
   let delivered = [], failures = [], translatedText = '';
   const state = { selectedSubtitleTrackId: 'translated-pt-BR:english', pendingUpgradeSubtitleTrackId: '' };
   const fns = runInNewContext(`(() => { ${code}; return { sliceSubtitleForTranslation, handleWSSubtitleDataWithAutoTranslate }; })()`, {
-    state, SERVICE_HTTP_ORIGIN: 'http://localhost', getSubtitleTargetTime: () => 300,
+    state, SERVICE_HTTP_ORIGIN: 'http://localhost', translatedRequestOffsets: new Map(), getSubtitleTargetTime: () => 300,
     handleWSSubtitleData: p => delivered.push(p), handleWSSubtitleError: p => failures.push(p), evaluatePlaybackProgressGate() {}, console,
     fetch: async (_, options) => { translatedText = JSON.parse(options.body).vtt; return { ok: true, json: async () => ({ translated: false }) }; }
   });
