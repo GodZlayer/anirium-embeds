@@ -44,3 +44,14 @@ test("translation fallback uses only the requested interval and never exposes un
   assert.equal(delivered.length, 0);
   assert.equal(failures[0].reason, 'translation_unavailable');
 });
+
+
+test("subtitle requests follow playback after an earlier zero-position target", () => {
+  const code = extract("function getSubtitleTargetTime()", "const dom =");
+  const state = { isSeeking: false, pendingSeekTarget: null, pendingPlaybackTarget: 0, currentStreamUrl: 'cached', hasResumed: true, initialResumeTime: 0 };
+  const target = runInNewContext(`(${code.trim()})`, { state, getEpisodeTime: () => 299 });
+  assert.equal(target(), 299);
+  state.isSeeking = true;
+  state.pendingSeekTarget = 540;
+  assert.equal(target(), 540);
+});

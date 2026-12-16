@@ -2748,9 +2748,6 @@
             if (state.isSeeking && Number.isFinite(state.pendingSeekTarget)) {
                 return Math.max(0, state.pendingSeekTarget);
             }
-            if (Number.isFinite(state.pendingPlaybackTarget)) {
-                return Math.max(0, state.pendingPlaybackTarget);
-            }
             if (!state.currentStreamUrl && !state.hasResumed && state.initialResumeTime > 2) {
                 return state.initialResumeTime;
             }
@@ -4325,7 +4322,11 @@
             const rawCovEnd = Number(p.coverageEnd);
             const sliceEnd = Number.isFinite(rawCovEnd) && rawCovEnd > offset ? rawCovEnd : (offset + 16);
 
-            if (isCurrent && !String(p.trackId).startsWith('translated-') && String(state.pendingUpgradeSubtitleTrackId || '').startsWith('translated-')) {
+            const targetTime = getSubtitleTargetTime();
+            const deliveredEnd = isCompleteTrack ? Infinity : (isPartial ? sliceEnd : blockStart + 60);
+            const coversTarget = isCompleteTrack || (offset <= targetTime + 0.2 && deliveredEnd > targetTime);
+            if (isPendingUpgrade && !coversTarget) return;
+            if (isCurrent && coversTarget && !String(p.trackId).startsWith('translated-') && String(state.pendingUpgradeSubtitleTrackId || '').startsWith('translated-')) {
                 state.pendingUpgradeSubtitleTrackId = '';
             }
             if (isPendingUpgrade) {
