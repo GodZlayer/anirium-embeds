@@ -5398,11 +5398,30 @@
 
         async function selectQuality(q, options = {}) {
             if (!q || state.selectedQuality === q) return;
+            const prevQuality = state.selectedQuality;
+            const qRank = (val) => {
+                const s = String(val || '').toLowerCase();
+                if (s === '4k' || s === '2160p') return 2160;
+                const m = s.match(/(\d+)p/);
+                return m ? parseInt(m[1], 10) : 0;
+            };
+            const isDowngradeWithBuffer = Boolean(
+                prevQuality && qRank(q) > 0 && qRank(q) < qRank(prevQuality) &&
+                state.currentStreamUrl &&
+                (state.serverCachedEnd > (getEpisodeTime() || 0) + 2 || getBrowserBufferedEnd() > (getEpisodeTime() || 0) + 2)
+            );
             state.selectedQuality = q;
-            state.switchingQuality = q;
             if (!options || options.savePref !== false) {
                 saveAccountPlayerPrefs({ quality: q });
             }
+            if (isDowngradeWithBuffer) {
+                closeAllPopovers();
+                renderQualityMenu();
+                state.requestedQuality = '';
+                await syncStreamSelection(true);
+                return;
+            }
+            state.switchingQuality = q;
             if (dom.video && !dom.video.paused) {
                 state.wasPlayingBeforeSwitch = true;
                 try { dom.video.pause(); } catch (e) {}
