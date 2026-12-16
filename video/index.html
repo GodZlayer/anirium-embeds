@@ -6546,6 +6546,9 @@
                                     const bufEnd = dom.video.buffered.end(dom.video.buffered.length - 1);
                                     hasBufferedMedia = bufEnd > (dom.video.currentTime || 0) + 1;
                                 }
+                                if (!hasBufferedMedia && state.serverCachedEnd > 0) {
+                                    hasBufferedMedia = state.serverCachedEnd > (getEpisodeTime() || 0) + 2;
+                                }
                             } catch {}
                             if (state.playbackTicket) {
                                 if (state.currentStreamUrl) {
@@ -7246,11 +7249,21 @@
                                 selectQuality(alt, { savePref: false });
                             }
                         }
-                        // If still stalled after another 4s, return cleanly to 4-orb loading preserving resume time
+                        // If still stalled after another 4s, only show 4-orb loading if there is genuinely no buffer ahead
                         recoveryTimer = setTimeout(() => {
                             if (v.paused || v.ended || v.readyState >= 3) return;
                             try {
                                 const curPos = typeof getEpisodeTime === 'function' ? Math.floor(getEpisodeTime() || 0) : Math.floor(v.currentTime || 0);
+                                let bufAhead = 0;
+                                if (v.buffered && v.buffered.length > 0) {
+                                    bufAhead = v.buffered.end(v.buffered.length - 1) - (v.currentTime || 0);
+                                }
+                                const serverAhead = (typeof state !== 'undefined' && state.serverCachedEnd > 0)
+                                    ? (state.serverCachedEnd - curPos) : 0;
+                                if (bufAhead > 2 || serverAhead > 4) {
+                                    if (typeof nudgeActiveHlsPlaylistRefresh === 'function') nudgeActiveHlsPlaylistRefresh();
+                                    return;
+                                }
                                 if (typeof state !== 'undefined' && curPos > 0) {
                                     state.initialResumeTime = curPos;
                                     state.hasResumed = false;
