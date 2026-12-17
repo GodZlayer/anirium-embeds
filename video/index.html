@@ -1259,7 +1259,7 @@
         <header class="player-header">
             <div class="header-meta">
                 <span id="badge-ep" class="badge-ep mono"></span>
-                <span id="badge-status" class="badge-status mono" data-i18n="statusConnecting"></span>
+                <span id="badge-status" class="badge-status mono">● CONECTANDO AO SERVICE 4004</span>
                 <h2 id="video-title" class="badge-title" data-i18n="appTitle">Anirium Player Pro</h2>
             </div>
             <div class="header-actions">
@@ -6841,7 +6841,9 @@
             }
 
             if (dom.overlayManualActions) dom.overlayManualActions.style.display = 'none';
+            dom.badgeStatus.removeAttribute('data-i18n');
             dom.badgeStatus.innerText = tr('statusAuthenticated');
+            dom.badgeStatus.className = 'badge-status mono';
             dom.overlayStatus.innerText = tr('overlayProbingSwarm');
             updateStartupStagesUI({ streamsDone: false, subtitleProgress: 0 });
 
