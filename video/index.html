@@ -2622,7 +2622,7 @@
                 if (Number.isFinite(targetPos) && targetPos >= 0) {
                     const localPos = getEpisodeTime();
                     if (Math.abs(localPos - targetPos) > 1.5 && typeof seekTo === 'function') {
-                        seekTo(targetPos);
+                        seekTo(targetPos, { fromRemoteSync: true });
                     }
                 }
                 if (shouldPlay && dom.video.paused) {
@@ -5958,11 +5958,16 @@
         }
 
         function stepEpisode(delta) {
+            if (state.wpLocked || isWatchPartySyncHold()) return;
             const nextEp = state.episode + delta;
             if (nextEp < 1) return;
             const maxEp = state.releasedEpisodes > 0 ? state.releasedEpisodes : state.totalEpisodes;
             if (maxEp <= 0 || nextEp > maxEp) {
                 console.warn('[PlayerPro] Próximo episódio não disponível:', nextEp, maxEp);
+                return;
+            }
+            if (window.parent && window.parent !== window) {
+                window.parent.postMessage({ type: 'anirium:player:step-episode', delta }, window.location.origin);
                 return;
             }
             // Navegação de episódio controlada diretamente pelo player via Anirium Service
@@ -6643,6 +6648,10 @@
                                 if (typeof handlePartySyncEvent === 'function') {
                                     handlePartySyncEvent(msg.payload || {});
                                 }
+                            } else if (msg.event === 'party_delta') {
+                                if (state.wpLocked && msg.payload && typeof applyWatchPartySync === 'function') {
+                                    applyWatchPartySync(msg.payload);
+                                }
                             } else if (msg.event === 'party_chat') {
                                 if (typeof handlePartyChatEvent === 'function') {
                                     handlePartyChatEvent(msg.payload || {});
@@ -7112,19 +7121,23 @@
         }
         applyWatchPartyRoomMode();
 
+        function getWatchPartyBufferedSeconds() {
+            const position = Math.max(0, Number(getEpisodeTime()) || 0);
+            const browserEnd = Number(getBrowserBufferedEnd()) || 0;
+            const cachedEnd = Number(state.serverCachedEnd) || 0;
+            return Math.floor(Math.max(0, browserEnd - position, cachedEnd - position));
+        }
+
         let wpLastBufferPostAt = 0;
         setInterval(() => {
             try {
                 if (window.parent && window.parent !== window) {
-                    const parentLocked = Boolean(window.parent.__aniriumWatchPartyLocked);
-                    let parentPhase = String(window.parent.__aniriumWatchPartyPhase || '');
-                    const syncUntil = Number(window.parent.__aniriumWatchPartySyncUntil || 0);
-                    const clockOffset = Number(window.parent.__aniriumServerClockOffsetMs || 0);
-                    const serverNow = Date.now() + clockOffset;
-                    if (parentLocked && (parentPhase === 'stabilizing' || parentPhase === 'overtime') && syncUntil > 0 && serverNow >= syncUntil) {
-                        parentPhase = 'playing';
-                        window.parent.__aniriumWatchPartyPhase = 'playing';
-                    }
+                    const parentLocked = typeof window.parent.__aniriumWatchPartyLocked === 'boolean'
+                        ? window.parent.__aniriumWatchPartyLocked
+                        : state.wpLocked;
+                    const parentPhase = typeof window.parent.__aniriumWatchPartyPhase === 'string'
+                        ? window.parent.__aniriumWatchPartyPhase
+                        : state.wpPhase;
                     if (parentLocked !== state.wpLocked || parentPhase !== state.wpPhase) {
                         state.wpLocked = parentLocked;
                         state.wpPhase = parentPhase;
@@ -7132,12 +7145,9 @@
                     }
                     if (isWatchPartySyncHold() && Date.now() - wpLastBufferPostAt >= 2000) {
                         wpLastBufferPostAt = Date.now();
-                        const browserBuf = getBrowserBufferedEnd() || 0;
-                        const manifestBuf = Number(state.manifest?.bufferSeconds || state.manifest?.bufferedSeconds || 0) || 0;
-                        const readyBonus = (dom.video && dom.video.readyState >= 2) ? 180 : 0;
                         window.parent.postMessage({
                             type: 'anirium:wp:buffer',
-                            bufferedSeconds: Math.floor(Math.max(browserBuf, manifestBuf, readyBonus))
+                            bufferedSeconds: getWatchPartyBufferedSeconds()
                         }, '*');
                     }
                     if (state.wpLocked && state.wpPhase === 'playing' && dom.video && !dom.video.paused && dom.video.currentTime > 0.2) {
@@ -7147,11 +7157,16 @@
             } catch {}
         }, 500);
 
-        // Recebe credenciais e contexto do Core via postMessage
-        window.addEventListener('message', (event) => {
-            const msg = event.data;
-            if (!msg || typeof msg !== 'object') return;
-            if (msg.type === 'anirium:watch-party:sync' && dom.video) {
+        function applyWatchPartySync(msg) {
+            if (dom.video) {
+                const remoteEpisode = String(msg.episodeId || '').toLowerCase();
+                if (remoteEpisode && remoteEpisode !== String(state.epId || '').toLowerCase()) {
+                    if (!dom.video.paused) dom.video.pause();
+                    if (window.parent && window.parent !== window) {
+                        window.parent.postMessage({ type: 'anirium:wp:episode-change', episodeId: remoteEpisode }, '*');
+                    }
+                    return;
+                }
                 if (typeof msg.controlsLocked === 'boolean') {
                     state.wpLocked = msg.controlsLocked;
                 }
@@ -7212,6 +7227,16 @@
                 }
                 return;
             }
+        }
+
+        // Recebe credenciais e contexto do Core via postMessage
+        window.addEventListener('message', (event) => {
+            const msg = event.data;
+            if (!msg || typeof msg !== 'object') return;
+            if (msg.type === 'anirium:watch-party:sync') {
+                applyWatchPartySync(msg);
+                return;
+            }
             if (msg.type === 'anirium:wp:state') {
                 state.wpLocked = Boolean(msg.locked);
                 state.wpPhase = String(msg.phase || '');
@@ -7244,7 +7269,6 @@
         body.wp-room-locked #wp-toggle-btn,
         body.wp-room-locked #btn-party { display: none !important; }
         body.wp-room-locked #timeline-box { pointer-events: none !important; }
-        body.wp-room-playing #btn-quality,
         body.wp-room-playing #btn-speed,
         body.wp-room-playing #btn-auto-skip,
         body.wp-room-playing #btn-bg-stages { display: none !important; }

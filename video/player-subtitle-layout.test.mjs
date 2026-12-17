@@ -16,6 +16,94 @@ function extract(start, end) {
   return html.slice(from, to);
 }
 
+test("party synchronization applies remote seeks when participant controls are locked", () => {
+  const partyState = { active: true, isHost: false, roomId: "ROOM", applyingRemoteSync: false };
+  const video = { paused: false, playbackRate: 1 };
+  const seeks = [];
+  const sync = runInNewContext(`(${extract("function handlePartySyncEvent(", "function handlePartyChatEvent(").trim()})`, {
+    partyState, dom: { video }, getEpisodeTime: () => 10,
+    seekTo: (position, options) => seeks.push({ position, remote: options.fromRemoteSync }),
+    setTimeout: () => {},
+  });
+
+  sync({ roomId: "ROOM", position: 30, playing: true });
+
+  assert.equal(seeks.length, 1);
+  assert.equal(seeks[0].position, 30);
+  assert.equal(seeks[0].remote, true);
+});
+
+test("party readiness reports buffered time ahead of the episode position", () => {
+  const state = { serverCachedEnd: 370 };
+  const bufferedSeconds = runInNewContext(`(${extract("function getWatchPartyBufferedSeconds(", "let wpLastBufferPostAt").trim()})`, {
+    state, getEpisodeTime: () => 300, getBrowserBufferedEnd: () => 330,
+  });
+
+  assert.equal(bufferedSeconds(), 70);
+  state.serverCachedEnd = 280;
+  assert.equal(bufferedSeconds(), 30);
+});
+
+test("party sync pauses and requests the correct episode before applying its position", () => {
+  const state = { epId: "ep1", wpLocked: true };
+  const messages = [];
+  const video = { paused: false, pause() { this.paused = true; } };
+  const parent = { postMessage: message => messages.push(message) };
+  const apply = runInNewContext(`(${extract("function applyWatchPartySync(", "// Recebe credenciais e contexto").trim()})`, {
+    state, dom: { video }, window: { parent },
+  });
+
+  apply({ episodeId: "ep2", positionSeconds: 90, isPlaying: true });
+
+  assert.equal(video.paused, true);
+  assert.equal(messages[0].episodeId, "ep2");
+  assert.equal(messages[0].type, "anirium:wp:episode-change");
+});
+
+test("party sync applies play and pause without changing local media preferences", () => {
+  const state = { epId: "ep1", wpLocked: true, wpPhase: "playing", manifest: {} };
+  const video = {
+    paused: false, currentTime: 42, playbackRate: 1, volume: 0.3,
+    buffered: { length: 1, start: () => 0, end: () => 100 },
+    pause() { this.paused = true; },
+  };
+  const calls = [];
+  const apply = runInNewContext(`(${extract("function applyWatchPartySync(", "// Recebe credenciais e contexto").trim()})`, {
+    state, dom: { video }, window: {}, Date,
+    applyWatchPartyRoomMode: () => {}, getEpisodeTime: () => video.currentTime,
+    getActiveTimelineOffset: () => 0, seekTo: () => calls.push("seek"),
+    ensureWatchPartyAutoplay: () => { video.paused = false; calls.push("play"); },
+    clearTimeout: () => {}, setTimeout: () => {},
+  });
+
+  apply({ episodeId: "ep1", positionSeconds: 42, isPlaying: false, phase: "playing" });
+  assert.equal(video.paused, true);
+  apply({ episodeId: "ep1", positionSeconds: 42, isPlaying: true, phase: "playing" });
+
+  assert.equal(video.paused, false);
+  assert.equal(video.volume, 0.3);
+  assert.deepEqual(calls, ["play"]);
+});
+
+test("embedded player delegates episode navigation to the site and blocks participant navigation", () => {
+  const state = { episode: 4, releasedEpisodes: 8, totalEpisodes: 8, wpLocked: false };
+  const messages = [];
+  const parent = { postMessage: (message, origin) => messages.push({ message, origin }) };
+  const step = runInNewContext(`(${extract("function stepEpisode(", "//  SINCRONIZAÇÃO COM ANIRIUM SERVICE").replace(/\/\/\s*=+\s*$/, "").trim()})`, {
+    state, window: { parent, location: { origin: "https://example.test" } }, isWatchPartySyncHold: () => false,
+    console,
+  });
+
+  step(1);
+  assert.equal(messages[0].message.type, "anirium:player:step-episode");
+  assert.equal(messages[0].message.delta, 1);
+  assert.equal(messages[0].origin, "https://example.test");
+  assert.equal(state.episode, 4);
+  state.wpLocked = true;
+  step(-1);
+  assert.equal(messages.length, 1);
+});
+
 const parseVtt = runInNewContext(`(${extract("function parseVtt(", "let isFetchingSubtitle").trim()})`);
 const videoBounds = runInNewContext(`(${extract("function subtitleVideoBounds(", "function ensureMultiSubtitleRegions(").trim()})`);
 
