@@ -5966,6 +5966,9 @@
                 console.warn('[PlayerPro] Próximo episódio não disponível:', nextEp, maxEp);
                 return;
             }
+            if (typeof wsSend === 'function' && wsSend({ action: 'episode_step', delta })) {
+                return;
+            }
             if (window.parent && window.parent !== window) {
                 window.parent.postMessage({ type: 'anirium:player:step-episode', delta }, window.location.origin);
                 return;
@@ -6639,6 +6642,11 @@
                             } else if (msg.event === 'stats') {
                                 if (msg.payload && typeof handleP2pStatsPayload === 'function') {
                                     handleP2pStatsPayload(msg.payload);
+                                }
+                            } else if (msg.event === 'episode_step') {
+                                const delta = Number(msg.payload?.delta || 0);
+                                if ((delta === -1 || delta === 1) && window.parent && window.parent !== window) {
+                                    window.parent.postMessage({ type: 'anirium:player:step-episode', delta }, window.location.origin);
                                 }
                             } else if (msg.event === 'party_state') {
                                 if (typeof handlePartyStateEvent === 'function') {
