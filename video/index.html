@@ -6828,11 +6828,26 @@
             // 1. Conecta ao WebSocket soberano do Service 4004
             try {
                 await connectServiceWebSocket(2500);
+                state.waitingForServiceBoot = false;
+                if (state.serviceBootRetryTimer) {
+                    clearTimeout(state.serviceBootRetryTimer);
+                    state.serviceBootRetryTimer = null;
+                }
+                if (dom.overlayManualActions) dom.overlayManualActions.style.display = 'none';
             } catch (e) {
+                state.waitingForServiceBoot = true;
                 dom.badgeStatus.innerText = tr('statusServiceOffline');
                 dom.badgeStatus.className = 'badge-status warn mono';
                 dom.overlayStatus.innerHTML = tr('overlayServiceOffline');
                 if (dom.overlayManualActions) dom.overlayManualActions.style.display = 'flex';
+                if (!state.serviceBootRetryTimer && !state.currentStreamUrl) {
+                    state.serviceBootRetryTimer = setTimeout(() => {
+                        state.serviceBootRetryTimer = null;
+                        if (state.waitingForServiceBoot && !state.currentStreamUrl) {
+                            void initPlayerImpl();
+                        }
+                    }, 2500);
+                }
                 return;
             }
 
