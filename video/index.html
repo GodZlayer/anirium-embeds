@@ -3081,7 +3081,7 @@
             updateStartupStagesUI({ subtitleReady: true });
             dom.centralOverlay.style.display = 'none';
             if (dom.video && dom.video.paused) {
-                if (!state.wpLocked && !isWatchPartySyncHold() && !(window.parent && window.parent !== window && window.parent.AniriumWatchParty?.getActiveCode?.())) {
+                if (!state.wpLocked && !isWatchPartySyncHold() && !hasParentWatchPartyCode()) {
                     dom.video.play().catch(() => {});
                 } else if (window.parent && window.parent !== window) {
                     try { window.parent.postMessage({ type: 'anirium:player:ready' }, '*'); } catch {}
@@ -5821,7 +5821,7 @@
                     }
                     state.videoReadyForStartup = true;
                     if (state.initialPlaybackStarted) {
-                        if (!state.wpLocked && !isWatchPartySyncHold() && !(window.parent && window.parent !== window && window.parent.AniriumWatchParty?.getActiveCode?.())) {
+                        if (!state.wpLocked && !isWatchPartySyncHold() && !hasParentWatchPartyCode()) {
                             dom.video.play().catch(() => {});
                         } else if (window.parent && window.parent !== window) {
                             try { window.parent.postMessage({ type: 'anirium:player:ready' }, '*'); } catch {}
@@ -5884,7 +5884,7 @@
                 }
                 state.videoReadyForStartup = true;
                 if (state.initialPlaybackStarted) {
-                    if (!state.wpLocked && !isWatchPartySyncHold() && !(window.parent && window.parent !== window && window.parent.AniriumWatchParty?.getActiveCode?.())) {
+                    if (!state.wpLocked && !isWatchPartySyncHold() && !hasParentWatchPartyCode()) {
                         dom.video.play().catch(() => {});
                     } else if (window.parent && window.parent !== window) {
                         try { window.parent.postMessage({ type: 'anirium:player:ready' }, '*'); } catch {}
@@ -7124,6 +7124,14 @@
                     break;
             }
         });
+
+        function hasParentWatchPartyCode() {
+            try {
+                return Boolean(window.parent && window.parent !== window && window.parent.AniriumWatchParty?.getActiveCode?.());
+            } catch {
+                return false;
+            }
+        }
 
         function isWatchPartySyncHold() {
             return state.wpPhase === 'stabilizing' || state.wpPhase === 'overtime';
