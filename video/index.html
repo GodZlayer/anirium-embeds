@@ -6560,6 +6560,8 @@
                                     attachWindowStream(p.window, Number(p.cachedEnd || 0));
                                 }
                             } else if (msg.event === 'window_ready') {
+                                if (!state.playbackTicket) return;
+                                if (msg.generation && state.playbackGeneration && Number(msg.generation) !== state.playbackGeneration) return;
                                 const p = payload;
                                 state.seekPendingAck = false;
                                 const readyPlaylist = p.continuousPlaylistUrl || p.playlistUrl;
