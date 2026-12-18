@@ -17,20 +17,54 @@ function extract(start, end) {
 }
 
 test("party synchronization applies remote seeks when participant controls are locked", () => {
-  const partyState = { active: true, isHost: false, roomId: "ROOM", applyingRemoteSync: false };
+  const state = { wpLocked: true, epId: "episode", wpPhase: "playing" };
   const video = { paused: false, playbackRate: 1 };
   const seeks = [];
-  const sync = runInNewContext(`(${extract("function handlePartySyncEvent(", "function handlePartyChatEvent(").trim()})`, {
-    partyState, dom: { video }, getEpisodeTime: () => 10,
+  const sync = runInNewContext(`(${extract("function applyWatchPartySync(", "// Recebe credenciais e contexto").trim()})`, {
+    state, dom: { video }, getEpisodeTime: () => 10, applyWatchPartyRoomMode() {},
     seekTo: (position, options) => seeks.push({ position, remote: options.fromRemoteSync }),
     setTimeout: () => {},
   });
 
-  sync({ roomId: "ROOM", position: 30, playing: true });
+  sync({ episodeId: "episode", positionSeconds: 30, isPlaying: true });
 
   assert.equal(seeks.length, 1);
   assert.equal(seeks[0].position, 30);
   assert.equal(seeks[0].remote, true);
+});
+
+test("only a local played range contributes progress, including after a late join", () => {
+  const state = { wpMode: "party", wpLocked: true, playbackTicket: "local", initialPlaybackStarted: true,
+    manifest: { windowOnDemand: true }, pendingPlaybackTarget: 0, pendingStartPosition: 0 };
+  const video = { currentTime: 910, readyState: 3, duration: 12, played: { length: 0 } };
+  const sent = [];
+  const report = runInNewContext(`${extract("let lastReportedProgressSec =", "dom.video.addEventListener('loadedmetadata'")} reportPlaybackProgress`, {
+    state, dom: { video }, progressTarget: "site", wsSend: p => sent.push(p),
+    getEpisodeTime: () => state.isSeeking ? 1330 : video.currentTime,
+    isWatchPartySyncHold: () => state.holding,
+  });
+  report(true);
+  video.played = { length: 1, start: () => 910, end: () => 913.8 };
+  video.currentTime = 913.8;
+  state.isSeeking = true;
+  report(true);
+  state.isSeeking = false;
+  state.holding = true;
+  report(true);
+  state.holding = false;
+  video.readyState = 1;
+  report(true);
+  assert.equal(sent.length, 0);
+  video.readyState = 3;
+  report(true);
+  report(true);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].position, 913);
+  assert.equal(sent[0].duration, 0);
+  assert.equal(sent[0].playbackTicket, "local");
+  assert.equal(sent[0].action, "progress");
+  assert.equal(sent[0].progressTarget, "site");
+  assert.equal(sent[0].completed, undefined);
 });
 
 test("party readiness reports buffered time ahead of the episode position", () => {
@@ -50,7 +84,7 @@ test("party sync pauses and requests the correct episode before applying its pos
   const video = { paused: false, pause() { this.paused = true; } };
   const parent = { postMessage: message => messages.push(message) };
   const apply = runInNewContext(`(${extract("function applyWatchPartySync(", "// Recebe credenciais e contexto").trim()})`, {
-    state, dom: { video }, window: { parent },
+    state, dom: { video }, window: { parent }, sendPlayerEvent: parent.postMessage,
   });
 
   apply({ episodeId: "ep2", positionSeconds: 90, isPlaying: true });
@@ -76,8 +110,10 @@ test("party sync applies play and pause without changing local media preferences
     clearTimeout: () => {}, setTimeout: () => {},
   });
 
+  video.currentTime = 42.123;
   apply({ episodeId: "ep1", positionSeconds: 42, isPlaying: false, phase: "playing" });
   assert.equal(video.paused, true);
+  assert.equal(video.currentTime, 42);
   apply({ episodeId: "ep1", positionSeconds: 42, isPlaying: true, phase: "playing" });
 
   assert.equal(video.paused, false);
@@ -90,7 +126,8 @@ test("embedded player delegates episode navigation to the site and blocks partic
   const messages = [];
   const parent = { postMessage: (message, origin) => messages.push({ message, origin }) };
   const step = runInNewContext(`(${extract("function stepEpisode(", "//  SINCRONIZAÇÃO COM ANIRIUM SERVICE").replace(/\/\/\s*=+\s*$/, "").trim()})`, {
-    state, window: { parent, location: { origin: "https://example.test" } }, isWatchPartySyncHold: () => false,
+    state, window: { parent, location: { origin: "http://127.0.0.1:4004" } }, isWatchPartySyncHold: () => false,
+    sendPlayerEvent: message => parent.postMessage(message, "https://example.test"),
     console,
   });
 
@@ -102,6 +139,41 @@ test("embedded player delegates episode navigation to the site and blocks partic
   state.wpLocked = true;
   step(-1);
   assert.equal(messages.length, 1);
+});
+
+test("only the embedding site and its own window can control a player on the LAN", () => {
+  const posts = [], calls = [];
+  const parent = { postMessage: (message, origin) => posts.push({ message, origin }) };
+  const window = {
+    location: { search: "?parentOrigin=https://app.test", origin: "http://127.0.0.1:4004" },
+    parent, addEventListener: (_, handler) => { window.listen = handler; },
+  };
+  const sandbox = {
+    window, document: { referrer: "https://app.test/watch" }, URL, URLSearchParams,
+    applyWatchPartySync: data => calls.push(data), initPlayer() {}, state: {}, getEpisodeTime: () => 0,
+  };
+  const messaging = extract("const params = new URLSearchParams(", "const PLAYER_I18N = {");
+  const listener = extract("// Recebe credenciais e contexto", "</script>");
+  runInNewContext(messaging + listener, sandbox);
+  assert.equal(posts[0].origin, "https://app.test");
+  const data = { type: "anirium:watch-party:sync", isPlaying: true };
+  window.listen({ data, source: parent, origin: "https://elsewhere.test" });
+  window.listen({ data, source: {}, origin: "https://app.test" });
+  assert.equal(calls.length, 0);
+  window.listen({ data, source: parent, origin: "https://app.test" });
+  assert.deepEqual(calls, [data]);
+});
+
+test("room sync cannot start playback before the media and subtitle gate opens", () => {
+  const state = { epId: "ep1", wpLocked: true, initialPlaybackStarted: false };
+  const video = { paused: true, currentTime: 0 };
+  const apply = runInNewContext(`(${extract("function applyWatchPartySync(", "// Recebe credenciais e contexto").trim()})`, {
+    state, dom: { video }, applyWatchPartyRoomMode() {},
+  });
+  apply({ episodeId: "ep1", positionSeconds: 420, isPlaying: true, phase: "playing" });
+  assert.equal(state.initialResumeTime, 420);
+  assert.equal(video.paused, true);
+  assert.equal(state.initialPlaybackStarted, false);
 });
 
 const parseVtt = runInNewContext(`(${extract("function parseVtt(", "let isFetchingSubtitle").trim()})`);

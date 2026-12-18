@@ -1143,108 +1143,6 @@
         .hide-cursor {
             cursor: none;
         }
-
-        /* Watch Party & Live Chat Panel */
-        #party-chat-panel {
-            position: absolute;
-            top: 64px;
-            right: 16px;
-            bottom: 92px;
-            width: 300px;
-            max-width: calc(100vw - 32px);
-            background: rgba(11, 14, 21, 0.88);
-            border: 1px solid rgba(255, 255, 255, 0.12);
-            border-radius: 16px;
-            backdrop-filter: blur(14px);
-            display: none;
-            flex-direction: column;
-            z-index: 48;
-            box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65);
-            overflow: hidden;
-        }
-        #party-chat-panel.open { display: flex; }
-        .party-chat-head {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 8px;
-            padding: 10px 12px;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-            background: rgba(255, 255, 255, 0.03);
-        }
-        .party-room-pill {
-            font-size: 11px;
-            font-weight: 800;
-            color: var(--accent);
-            background: rgba(255, 199, 102, 0.14);
-            border: 1px solid rgba(255, 199, 102, 0.35);
-            padding: 3px 8px;
-            border-radius: 999px;
-            cursor: pointer;
-            white-space: nowrap;
-        }
-        .party-chat-messages {
-            flex: 1;
-            overflow-y: auto;
-            padding: 10px 12px;
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-            font-size: 12px;
-        }
-        .party-msg {
-            background: rgba(255, 255, 255, 0.05);
-            border: 1px solid rgba(255, 255, 255, 0.07);
-            border-radius: 10px;
-            padding: 6px 9px;
-            line-height: 1.35;
-            word-break: break-word;
-        }
-        .party-msg-author {
-            font-weight: 800;
-            color: var(--accent);
-            margin-right: 6px;
-        }
-        .party-msg-sys {
-            font-size: 11px;
-            color: #94A3B8;
-            text-align: center;
-            padding: 4px 6px;
-        }
-        .party-chat-form {
-            display: flex;
-            gap: 6px;
-            padding: 8px 10px;
-            border-top: 1px solid rgba(255, 255, 255, 0.08);
-            background: rgba(0, 0, 0, 0.25);
-        }
-        .party-chat-input {
-            flex: 1;
-            min-width: 0;
-            background: rgba(255, 255, 255, 0.07);
-            border: 1px solid rgba(255, 255, 255, 0.12);
-            border-radius: 10px;
-            color: #fff;
-            font-size: 12px;
-            padding: 7px 10px;
-            outline: none;
-        }
-        .party-chat-input:focus { border-color: rgba(255, 199, 102, 0.6); }
-        .party-chat-send {
-            background: var(--accent);
-            color: #0B0E15;
-            border: none;
-            border-radius: 10px;
-            font-weight: 800;
-            font-size: 12px;
-            padding: 0 12px;
-            cursor: pointer;
-        }
-        .party-btn-active {
-            color: var(--accent) !important;
-            background: rgba(255, 199, 102, 0.16) !important;
-            border-color: rgba(255, 199, 102, 0.45) !important;
-        }
     </style>
 </head>
 <body>
@@ -1414,13 +1312,6 @@
 
                 <!-- Lado Direito: Seletores (Progresso BG, Qualidade, Áudio, Legenda) e Tela Cheia -->
                 <div class="controls-right">
-                    <!-- Watch Party / Sala Live -->
-                    <button type="button" class="ctrl-btn mono" id="wp-toggle-btn" data-i18n-title="watchPartyTitle" style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;">
-                        <span data-i18n="partyLabel"></span>
-                        <span id="wp-btn-badge" style="display:none;background:#7c3aed;color:#fff;border-radius:999px;padding:1px 6px;font-size:10px;">1</span>
-                        <span id="wp-live-badge" data-i18n="liveBadge" style="display:none;background:#dc2626;color:#fff;border-radius:999px;padding:1px 6px;font-size:10px;"></span>
-                    </button>
-
                     <!-- Progresso em Segundo Plano -->
                     <div class="popover-menu">
                         <button type="button" class="ctrl-btn mono bg-stages-btn" id="btn-bg-stages" onclick="toggleDropdown('card-bg-stages')" data-i18n-title="bgProgressTitle">
@@ -1436,14 +1327,6 @@
                             ⏭
                         </button>
                         <div class="popover-card mono" id="card-auto" style="min-width: 220px;"></div>
-                    </div>
-
-                    <!-- Watch Party & Estreia Ao Vivo (P2P BEP-10) -->
-                    <div class="popover-menu">
-                        <button type="button" class="ctrl-btn mono" id="btn-party" onclick="renderPartyMenu(); toggleDropdown('card-party')" data-i18n-title="partyP2pTitle" style="font-size: 12px; font-weight: 800;">
-                            👥
-                        </button>
-                        <div class="popover-card mono" id="card-party" style="min-width: 248px;"></div>
                     </div>
 
                     <!-- Menu de Velocidade -->
@@ -1487,27 +1370,25 @@
             </div>
         </footer>
 
-        <!-- Painel Lateral de Live Chat (Watch Party P2P) -->
-        <aside id="party-chat-panel" data-i18n-aria="partyChatAria">
-            <div class="party-chat-head">
-                <div style="display:flex;align-items:center;gap:6px;min-width:0;">
-                    <span id="party-room-pill" class="party-room-pill" onclick="copyPartyRoomCode()" data-i18n-title="copyRoomCodeTitle">ANR-0000</span>
-                    <span id="party-role-badge" style="font-size:10px;color:#94A3B8;font-weight:700;">HOST</span>
-                </div>
-                <div style="display:flex;align-items:center;gap:4px;">
-                    <button type="button" onclick="togglePartyChatPanel(false)" data-i18n-title="minimizeChatTitle" style="background:transparent;border:none;color:#94A3B8;cursor:pointer;font-size:13px;padding:2px 6px;">✕</button>
-                </div>
-            </div>
-            <div id="party-chat-messages" class="party-chat-messages"></div>
-            <form class="party-chat-form" onsubmit="submitPartyChat(event)">
-                <input id="party-chat-input" class="party-chat-input" type="text" maxlength="300" data-i18n-placeholder="partyChatPlaceholder" autocomplete="off" />
-                <button type="submit" class="party-chat-send" data-i18n="send"></button>
-            </form>
-        </aside>
     </div>
 
     <script>
         const params = new URLSearchParams(window.location.search);
+        const parentOrigin = (() => {
+            if (window.parent === window) return '';
+            try {
+                const observed = window.location.ancestorOrigins?.[0] || (document.referrer && new URL(document.referrer).origin);
+                const expected = params.get('parentOrigin') || observed || window.location.origin;
+                if (observed && observed !== expected) return '';
+                return /^https?:$/.test(new URL(expected).protocol) ? new URL(expected).origin : '';
+            } catch { return ''; }
+        })();
+
+        const progressTarget = parentOrigin && params.get('progressTarget') === 'site' ? 'site' : 'service';
+
+        function sendPlayerEvent(message) {
+            if (parentOrigin) window.parent.postMessage(message, parentOrigin);
+        }
 
         const PLAYER_I18N = {
             'pt-BR': {
@@ -1568,21 +1449,21 @@
                 versionPlayerTitle: 'Player Pro v{version}',
                 versionServiceTitle: 'Anirium Service v{version}',
                 versionBothTitle: 'Player Pro v{player} • Anirium Service v{service}',
-                watchPartyTitle: 'Watch Party & Sala Live',
-                partyLabel: '👥 Party',
-                liveBadge: 'AO VIVO',
+
+
+
                 bgProgressTitle: 'Progresso em Segundo Plano',
                 autoPrefsTitle: 'Automação: Pular OP / ED / Próximo Ep.',
-                partyP2pTitle: 'Watch Party & Live Chat P2P',
+
                 speedTitle: 'Velocidade de Reprodução',
                 qualityTitle: 'Qualidade de Vídeo',
                 audioTitle: 'Faixas de Áudio',
                 subtitlesTitle: 'Legendas (C)',
                 fullscreenTitle: 'Tela Cheia (F)',
-                partyChatAria: 'Watch Party Live Chat',
-                copyRoomCodeTitle: 'Clique para copiar o código',
-                minimizeChatTitle: 'Minimizar chat',
-                partyChatPlaceholder: 'Mensagem no chat P2P...',
+
+
+
+
                 send: 'Enviar',
                 speedHeader: 'Velocidade',
             },
@@ -1644,21 +1525,21 @@
                 versionPlayerTitle: 'Player Pro v{version}',
                 versionServiceTitle: 'Anirium Service v{version}',
                 versionBothTitle: 'Player Pro v{player} • Anirium Service v{service}',
-                watchPartyTitle: 'Watch Party & Live Room',
-                partyLabel: '👥 Party',
-                liveBadge: 'LIVE',
+
+
+
                 bgProgressTitle: 'Background Progress',
                 autoPrefsTitle: 'Automation: Skip OP / ED / Next Ep.',
-                partyP2pTitle: 'Watch Party & P2P Live Chat',
+
                 speedTitle: 'Playback Speed',
                 qualityTitle: 'Video Quality',
                 audioTitle: 'Audio Tracks',
                 subtitlesTitle: 'Subtitles (C)',
                 fullscreenTitle: 'Fullscreen (F)',
-                partyChatAria: 'Watch Party Live Chat',
-                copyRoomCodeTitle: 'Click to copy room code',
-                minimizeChatTitle: 'Minimize chat',
-                partyChatPlaceholder: 'Message in P2P chat...',
+
+
+
+
                 send: 'Send',
                 speedHeader: 'Speed',
             },
@@ -1720,21 +1601,21 @@
                 versionPlayerTitle: 'Player Pro v{version}',
                 versionServiceTitle: 'Anirium Service v{version}',
                 versionBothTitle: 'Player Pro v{player} • Anirium Service v{service}',
-                watchPartyTitle: 'ウォッチパーティ & ライブルーム',
-                partyLabel: '👥 パーティ',
-                liveBadge: 'ライブ',
+
+
+
                 bgProgressTitle: 'バックグラウンド進捗',
                 autoPrefsTitle: '自動設定: OP / ED スキップ / 次の話',
-                partyP2pTitle: 'ウォッチパーティ & P2Pチャット',
+
                 speedTitle: '再生速度',
                 qualityTitle: '画質',
                 audioTitle: '音声トラック',
                 subtitlesTitle: '字幕 (C)',
                 fullscreenTitle: '全画面 (F)',
-                partyChatAria: 'ウォッチパーティチャット',
-                copyRoomCodeTitle: 'クリックしてコードをコピー',
-                minimizeChatTitle: 'チャットを最小化',
-                partyChatPlaceholder: 'P2Pチャットにメッセージ...',
+
+
+
+
                 send: '送信',
                 speedHeader: '再生速度',
             },
@@ -1796,21 +1677,21 @@
                 versionPlayerTitle: 'Player Pro v{version}',
                 versionServiceTitle: 'Anirium Service v{version}',
                 versionBothTitle: 'Player Pro v{player} • Anirium Service v{service}',
-                watchPartyTitle: 'Watch Party y Sala en Vivo',
-                partyLabel: '👥 Party',
-                liveBadge: 'EN VIVO',
+
+
+
                 bgProgressTitle: 'Progreso en Segundo Plano',
                 autoPrefsTitle: 'Automatización: Saltar OP / ED / Siguiente Ep.',
-                partyP2pTitle: 'Watch Party y Chat P2P',
+
                 speedTitle: 'Velocidad de Reproducción',
                 qualityTitle: 'Calidad de Vídeo',
                 audioTitle: 'Pistas de Audio',
                 subtitlesTitle: 'Subtítulos (C)',
                 fullscreenTitle: 'Pantalla Completa (F)',
-                partyChatAria: 'Chat en vivo de Watch Party',
-                copyRoomCodeTitle: 'Haz clic para copiar el código',
-                minimizeChatTitle: 'Minimizar chat',
-                partyChatPlaceholder: 'Mensaje en el chat P2P...',
+
+
+
+
                 send: 'Enviar',
                 speedHeader: 'Velocidad',
             },
@@ -1872,21 +1753,21 @@
                 versionPlayerTitle: 'Player Pro v{version}',
                 versionServiceTitle: 'Anirium Service v{version}',
                 versionBothTitle: 'Player Pro v{player} • Anirium Service v{service}',
-                watchPartyTitle: 'Watch Party & Salon Live',
-                partyLabel: '👥 Party',
-                liveBadge: 'EN DIRECT',
+
+
+
                 bgProgressTitle: 'Progression en arrière-plan',
                 autoPrefsTitle: 'Automatisation : Passer OP / ED / Ép. suivant',
-                partyP2pTitle: 'Watch Party & Chat P2P',
+
                 speedTitle: 'Vitesse de lecture',
                 qualityTitle: 'Qualité vidéo',
                 audioTitle: 'Pistes audio',
                 subtitlesTitle: 'Sous-titres (C)',
                 fullscreenTitle: 'Plein écran (F)',
-                partyChatAria: 'Chat Watch Party',
-                copyRoomCodeTitle: 'Cliquer pour copier le code',
-                minimizeChatTitle: 'Réduire le chat',
-                partyChatPlaceholder: 'Message dans le chat P2P...',
+
+
+
+
                 send: 'Envoyer',
                 speedHeader: 'Vitesse',
             },
@@ -1948,21 +1829,21 @@
                 versionPlayerTitle: 'Player Pro v{version}',
                 versionServiceTitle: 'Anirium Service v{version}',
                 versionBothTitle: 'Player Pro v{player} • Anirium Service v{service}',
-                watchPartyTitle: 'Watch Party & Live-Raum',
-                partyLabel: '👥 Party',
-                liveBadge: 'LIVE',
+
+
+
                 bgProgressTitle: 'Hintergrundfortschritt',
                 autoPrefsTitle: 'Automatik: OP / ED überspringen / Nächste Ep.',
-                partyP2pTitle: 'Watch Party & P2P-Chat',
+
                 speedTitle: 'Wiedergabegeschwindigkeit',
                 qualityTitle: 'Videoqualität',
                 audioTitle: 'Audiospuren',
                 subtitlesTitle: 'Untertitel (C)',
                 fullscreenTitle: 'Vollbild (F)',
-                partyChatAria: 'Watch Party Live-Chat',
-                copyRoomCodeTitle: 'Klicken zum Kopieren des Codes',
-                minimizeChatTitle: 'Chat minimieren',
-                partyChatPlaceholder: 'Nachricht im P2P-Chat...',
+
+
+
+
                 send: 'Senden',
                 speedHeader: 'Geschwindigkeit',
             },
@@ -1999,16 +1880,20 @@
             return String(template);
         }
 
-        function updateVersionBadge() {
+        function updateVersionBadge(serviceVersion) {
             if (typeof dom === 'undefined' || !dom.teleVersion) return;
-            const cleanPlayer = String((typeof state !== 'undefined' && state.playerVersion) || '').trim().replace(/^v/i, '');
-            if (cleanPlayer) {
-                dom.teleVersion.textContent = t('versionSingle', { version: cleanPlayer });
-                dom.teleVersion.title = t('versionPlayerTitle', { version: cleanPlayer });
-            } else {
-                dom.teleVersion.textContent = 'v—';
-                dom.teleVersion.title = t('appTitle');
-            }
+            const incoming = String(serviceVersion || '').trim().replace(/^v/i, '');
+            if (incoming) state.serviceVersion = incoming;
+            const player = state.playerVersion;
+            const service = state.serviceVersion;
+            const version = player || service;
+            const different = player && service && player !== service;
+            dom.teleVersion.textContent = different
+                ? t('versionBoth', { player, service })
+                : t('versionSingle', { version: version || '—' });
+            dom.teleVersion.title = different
+                ? t('versionBothTitle', { player, service })
+                : version ? t(player ? 'versionPlayerTitle' : 'versionServiceTitle', { version }) : t('appTitle');
         }
 
         function applyStaticI18n() {
@@ -2101,9 +1986,11 @@
             releasedEpisodes: parseInt(params.get('releasedEpisodes') || '0', 10) || 0,
             malId: parseInt(params.get('malId') || '0', 10) || 0,
             format: params.get('format') || 'TV',
-            wpLocked: params.get('wpLocked') === '1' || (() => { try { return Boolean(window.parent && window.parent !== window && window.parent.__aniriumWatchPartyLocked); } catch { return false; } })(),
-            wpPhase: params.get('wpPhase') || (() => { try { return String((window.parent && window.parent !== window && window.parent.__aniriumWatchPartyPhase) || ''); } catch { return ''; } })(),
-            initialResumeTime: (params.get('wpLocked') === '1' || (() => { try { return Boolean(window.parent && window.parent !== window && window.parent.__aniriumWatchPartyLocked); } catch { return false; } })()) ? 0 : (Math.floor(parseFloat(params.get('resume') || '0')) || 0),
+            wpLocked: params.get('wpLocked') === '1',
+            wpMode: params.get('wpMode') || '',
+            wpPhase: params.get('wpPhase') || '',
+            wpDesiredPlaying: false,
+            initialResumeTime: params.get('wpLocked') === '1' ? 0 : Math.max(0, Math.floor(Number(params.get('resume')) || 0)),
             hasResumed: false,
             title: params.get('title') || 'Anime',
             titleEnglish: params.get('titleEnglish') || '',
@@ -2190,6 +2077,8 @@
         let playerInitialization = null;
         let wsRequestSeq = 0;
         const wsPendingRequests = new Map();
+        const wsHlsPending = new Map();
+        let wsHlsRequestSeq = 0;
 
         function wsSend(payload) {
             if (!serviceWs || serviceWs.readyState !== WebSocket.OPEN) return false;
@@ -2378,6 +2267,7 @@
         }
 
         function selectPlaybackRate(rate) {
+            if (state.wpMode) return;
             const r = Math.max(0.25, Math.min(2, Number(rate) || 1));
             state.playbackRate = r;
             localStorage.setItem('anirium_playback_rate', String(r));
@@ -2390,288 +2280,6 @@
         }
         window.selectPlaybackRate = selectPlaybackRate;
 
-        // =========================================================================
-        // WATCH PARTY & LIVE CHAT P2P (BEP-10 anirium_mesh)
-        // =========================================================================
-        const partyState = {
-            active: false,
-            roomId: '',
-            author: (() => {
-                try { return localStorage.getItem('anirium_party_author') || 'Anirium'; } catch { return 'Anirium'; }
-            })(),
-            isHost: false,
-            meshPeers: 0,
-            chatOpen: false,
-            seenMsgIds: new Set(),
-            syncTimer: null,
-            applyingRemoteSync: false
-        };
-
-        function generatePartyCode() {
-            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-            let code = 'ANR-';
-            for (let i = 0; i < 4; i++) {
-                code += chars[Math.floor(Math.random() * chars.length)];
-            }
-            return code;
-        }
-
-        function escapePartyHtml(str) {
-            return String(str || '').replace(/[&<>"']/g, (m) => ({
-                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-            }[m]));
-        }
-
-        function updatePartyUI() {
-            const btn = document.getElementById('btn-party');
-            const panel = document.getElementById('party-chat-panel');
-            const pill = document.getElementById('party-room-pill');
-            const roleBadge = document.getElementById('party-role-badge');
-            if (btn) btn.classList.toggle('party-btn-active', partyState.active);
-            if (pill) pill.textContent = partyState.roomId || 'ANR-0000';
-            if (roleBadge) {
-                roleBadge.textContent = partyState.roomId.startsWith('live:')
-                    ? 'AO VIVO'
-                    : (partyState.isHost ? 'HOST' : 'CONVIDADO');
-            }
-            if (panel) {
-                panel.classList.toggle('open', Boolean(partyState.active && partyState.chatOpen));
-            }
-        }
-
-        function appendPartySystemMessage(text) {
-            const box = document.getElementById('party-chat-messages');
-            if (!box) return;
-            const el = document.createElement('div');
-            el.className = 'party-msg-sys';
-            el.textContent = text;
-            box.appendChild(el);
-            box.scrollTop = box.scrollHeight;
-        }
-
-        function renderPartyMenu() {
-            const card = document.getElementById('card-party');
-            if (!card) return;
-            if (partyState.active) {
-                card.innerHTML = `
-                    <div class="popover-header">
-                        <span>👥 Watch Party P2P</span>
-                        <span style="color:#FFC766;font-weight:800;">${escapePartyHtml(partyState.roomId)}</span>
-                    </div>
-                    <div style="padding:8px 10px;display:flex;flex-direction:column;gap:8px;">
-                        <button type="button" class="popover-item" onclick="togglePartyChatPanel(!partyState.chatOpen); closeAllPopovers();">
-                            <span>💬 ${partyState.chatOpen ? 'Ocultar Live Chat' : 'Abrir Live Chat'}</span>
-                        </button>
-                        <button type="button" class="popover-item" onclick="copyPartyRoomCode(); closeAllPopovers();">
-                            <span>📋 Copiar Código da Sala</span>
-                        </button>
-                        ${partyState.isHost ? `
-                        <button type="button" class="popover-item" onclick="broadcastPartySyncNow(); closeAllPopovers();">
-                            <span>🔄 Sincronizar Todos Agora</span>
-                        </button>` : ''}
-                        <button type="button" class="popover-item" style="color:#FCA5A5;" onclick="leaveWatchParty(); closeAllPopovers();">
-                            <span>🚪 Sair da Sala</span>
-                        </button>
-                    </div>
-                `;
-                return;
-            }
-            const liveRoom = `live:${state.malId || state.workId || 'anime'}:${state.episode || 1}`;
-            card.innerHTML = `
-                <div class="popover-header">
-                    <span>👥 Watch Party P2P</span>
-                    <span style="font-size:10px;color:#94A3B8;">BEP-10</span>
-                </div>
-                <div style="padding:8px 10px;display:flex;flex-direction:column;gap:8px;">
-                    <input id="party-author-input" class="party-chat-input" type="text" maxlength="24" value="${escapePartyHtml(partyState.author)}" placeholder="Seu apelido" />
-                    <button type="button" class="popover-item" onclick="createWatchParty()">
-                        <span>🎬 Criar Sala Privada</span>
-                    </button>
-                    <button type="button" class="popover-item" onclick="joinLivePremiere('${escapePartyHtml(liveRoom)}')">
-                        <span>🔴 Estreia Ao Vivo (Ep. ${state.episode || 1})</span>
-                    </button>
-                    <div style="display:flex;gap:6px;margin-top:2px;">
-                        <input id="party-join-code" class="party-chat-input" type="text" maxlength="32" placeholder="Código (ex: ANR-4K92)" style="text-transform:uppercase;" />
-                        <button type="button" class="party-chat-send" onclick="joinWatchPartyFromInput()">Entrar</button>
-                    </div>
-                </div>
-            `;
-        }
-        window.renderPartyMenu = renderPartyMenu;
-
-        function readPartyAuthorInput() {
-            const input = document.getElementById('party-author-input');
-            const name = (input ? input.value : partyState.author || 'Anirium').trim() || 'Anirium';
-            partyState.author = name.slice(0, 24);
-            try { localStorage.setItem('anirium_party_author', partyState.author); } catch {}
-            return partyState.author;
-        }
-
-        function startWatchPartySession(roomId, isHost) {
-            const author = readPartyAuthorInput();
-            partyState.seenMsgIds.clear();
-            const box = document.getElementById('party-chat-messages');
-            if (box) box.innerHTML = '';
-            wsSend({ action: 'party_join', roomId, author, isHost: Boolean(isHost) });
-            partyState.active = true;
-            partyState.roomId = roomId;
-            partyState.isHost = Boolean(isHost);
-            partyState.chatOpen = true;
-            updatePartyUI();
-            closeAllPopovers();
-            appendPartySystemMessage(isHost ? `Sala ${roomId} criada! Compartilhe o código com seus amigos.` : `Conectado à sala ${roomId} via P2P.`);
-            if (partyState.syncTimer) clearInterval(partyState.syncTimer);
-            if (isHost) {
-                broadcastPartySyncNow();
-                partyState.syncTimer = setInterval(() => {
-                    if (partyState.active && partyState.isHost) {
-                        broadcastPartySyncNow();
-                    }
-                }, 5000);
-            }
-        }
-
-        function createWatchParty() {
-            startWatchPartySession(generatePartyCode(), true);
-        }
-        window.createWatchParty = createWatchParty;
-
-        function joinLivePremiere(liveRoom) {
-            startWatchPartySession(liveRoom, false);
-        }
-        window.joinLivePremiere = joinLivePremiere;
-
-        function joinWatchPartyFromInput() {
-            const codeEl = document.getElementById('party-join-code');
-            const code = (codeEl ? codeEl.value : '').trim().toUpperCase();
-            if (!code) return;
-            startWatchPartySession(code, false);
-        }
-        window.joinWatchPartyFromInput = joinWatchPartyFromInput;
-
-        function leaveWatchParty() {
-            if (partyState.syncTimer) {
-                clearInterval(partyState.syncTimer);
-                partyState.syncTimer = null;
-            }
-            wsSend({ action: 'party_leave' });
-            partyState.active = false;
-            partyState.roomId = '';
-            partyState.isHost = false;
-            partyState.chatOpen = false;
-            updatePartyUI();
-        }
-        window.leaveWatchParty = leaveWatchParty;
-
-        function togglePartyChatPanel(open) {
-            partyState.chatOpen = Boolean(open);
-            updatePartyUI();
-        }
-        window.togglePartyChatPanel = togglePartyChatPanel;
-
-        function copyPartyRoomCode() {
-            if (!partyState.roomId) return;
-            try {
-                navigator.clipboard.writeText(partyState.roomId);
-                showActionFeedback('center', `Código ${partyState.roomId} copiado!`);
-            } catch {}
-        }
-        window.copyPartyRoomCode = copyPartyRoomCode;
-
-        function broadcastPartySyncNow() {
-            if (!partyState.active || !partyState.isHost || !dom.video) return;
-            wsSend({
-                action: 'party_sync',
-                position: getEpisodeTime(),
-                playing: !dom.video.paused,
-                playbackRate: dom.video.playbackRate || 1
-            });
-        }
-        window.broadcastPartySyncNow = broadcastPartySyncNow;
-
-        function submitPartyChat(ev) {
-            if (ev) ev.preventDefault();
-            const input = document.getElementById('party-chat-input');
-            if (!input || !partyState.active) return;
-            const text = input.value.trim();
-            if (!text) return;
-            input.value = '';
-            wsSend({ action: 'party_chat', text });
-        }
-        window.submitPartyChat = submitPartyChat;
-
-        function handlePartyStateEvent(p) {
-            partyState.active = Boolean(p.active);
-            partyState.roomId = p.roomId || '';
-            partyState.isHost = Boolean(p.isHost);
-            partyState.meshPeers = Number(p.meshPeers || 0);
-            updatePartyUI();
-        }
-
-        function handlePartySyncEvent(p) {
-            if (!partyState.active || partyState.isHost || !dom.video) return;
-            if (p.roomId && p.roomId !== partyState.roomId) return;
-            const targetPos = Number(p.position);
-            const shouldPlay = Boolean(p.playing);
-            const targetRate = Number(p.playbackRate || 1);
-            partyState.applyingRemoteSync = true;
-            try {
-                if (Number.isFinite(targetRate) && targetRate >= 0.25 && targetRate <= 2) {
-                    dom.video.playbackRate = targetRate;
-                }
-                if (Number.isFinite(targetPos) && targetPos >= 0) {
-                    const localPos = getEpisodeTime();
-                    if (Math.abs(localPos - targetPos) > 1.5 && typeof seekTo === 'function') {
-                        seekTo(targetPos, { fromRemoteSync: true });
-                    }
-                }
-                if (shouldPlay && dom.video.paused) {
-                    dom.video.play().catch(() => {});
-                } else if (!shouldPlay && !dom.video.paused) {
-                    dom.video.pause();
-                }
-            } finally {
-                setTimeout(() => { partyState.applyingRemoteSync = false; }, 350);
-            }
-        }
-
-        function handlePartyChatEvent(p) {
-            if (!partyState.active) return;
-            if (p.roomId && p.roomId !== partyState.roomId) return;
-            const id = p.msgId || `${p.author}:${p.sentAtMs}:${p.text}`;
-            if (partyState.seenMsgIds.has(id)) return;
-            partyState.seenMsgIds.add(id);
-            const box = document.getElementById('party-chat-messages');
-            if (!box) return;
-            const el = document.createElement('div');
-            el.className = 'party-msg';
-            el.innerHTML = `<span class="party-msg-author">${escapePartyHtml(p.author || 'Anirium')}</span><span>${escapePartyHtml(p.text || '')}</span>`;
-            box.appendChild(el);
-            box.scrollTop = box.scrollHeight;
-            if (!partyState.chatOpen) {
-                partyState.chatOpen = true;
-                updatePartyUI();
-            }
-        }
-
-        const partyVideoEl = document.getElementById('video-element');
-        if (partyVideoEl) {
-            partyVideoEl.addEventListener('play', () => {
-                if (partyState.active && partyState.isHost && !partyState.applyingRemoteSync) {
-                    broadcastPartySyncNow();
-                }
-            });
-            partyVideoEl.addEventListener('pause', () => {
-                if (partyState.active && partyState.isHost && !partyState.applyingRemoteSync) {
-                    broadcastPartySyncNow();
-                }
-            });
-            partyVideoEl.addEventListener('seeked', () => {
-                if (partyState.active && partyState.isHost && !partyState.applyingRemoteSync) {
-                    broadcastPartySyncNow();
-                }
-            });
-        }
         const episodeEpoch = Date.UTC(2000, 0, 1);
         function episodeTimeFromProgramDate(date) {
             if (!date) return null;
@@ -3081,10 +2689,10 @@
             updateStartupStagesUI({ subtitleReady: true });
             dom.centralOverlay.style.display = 'none';
             if (dom.video && dom.video.paused) {
-                if (!state.wpLocked && !isWatchPartySyncHold() && !hasParentWatchPartyCode()) {
+                if (!state.wpLocked && !state.wpMode && !isWatchPartySyncHold()) {
                     dom.video.play().catch(() => {});
                 } else if (window.parent && window.parent !== window) {
-                    try { window.parent.postMessage({ type: 'anirium:player:ready' }, '*'); } catch {}
+                    sendPlayerEvent({ type: 'anirium:player:ready', mediaReady: state.initialPlaybackStarted, positionSeconds: getEpisodeTime() || 0 });
                 }
             }
             updateSubtitleCue(getEpisodeTime());
@@ -3279,7 +2887,7 @@
         //  REPRODUÇÃO, SEEK E VOLUME
         // ==========================================
         function togglePlay() {
-            if (state.wpLocked) return;
+            if (state.wpLocked || isWatchPartySyncHold()) return;
             if (dom.video.paused) {
                 dom.video.play().catch(() => {});
             } else {
@@ -3288,35 +2896,30 @@
         }
 
         dom.video.addEventListener('play', () => {
-            if (isWatchPartySyncHold()) {
+            if (isWatchPartySyncHold() || (state.wpLocked && !state.wpDesiredPlaying)) {
                 dom.video.pause();
                 return;
             }
             dom.iconPlay.style.display = 'none';
             dom.iconPause.style.display = 'block';
             resetIdleTimer();
-            if (!state.wpLocked && !isWatchPartySyncHold() && Date.now() > (state.wpSuppressLeaderControlUntil || 0) && window.parent && window.parent !== window) {
-                try { window.parent.postMessage({ type: 'anirium:wp:leader-control', action: 'play', positionSeconds: Number((getEpisodeTime() || 0).toFixed(2)) }, '*'); } catch {}
-            }
+            reportLeaderControl('play');
         });
 
         dom.video.addEventListener('pause', () => {
             dom.iconPlay.style.display = 'block';
             dom.iconPause.style.display = 'none';
             resetIdleTimer();
-            if (!state.wpLocked && !isWatchPartySyncHold() && Date.now() > (state.wpSuppressLeaderControlUntil || 0) && window.parent && window.parent !== window) {
-                try { window.parent.postMessage({ type: 'anirium:wp:leader-control', action: 'pause', positionSeconds: Number((getEpisodeTime() || 0).toFixed(2)) }, '*'); } catch {}
-            }
+            reportPlaybackProgress(true);
+            reportLeaderControl('pause');
         });
 
         dom.video.addEventListener('seeked', () => {
-            if (!state.wpLocked && !isWatchPartySyncHold() && Date.now() > (state.wpSuppressLeaderControlUntil || 0) && window.parent && window.parent !== window) {
-                try { window.parent.postMessage({ type: 'anirium:wp:leader-control', action: 'seek', positionSeconds: Number((getEpisodeTime() || 0).toFixed(2)) }, '*'); } catch {}
-            }
+            reportLeaderControl('seek');
         });
 
         function seekRelative(deltaSeconds) {
-            if (state.wpLocked) return;
+            if (state.wpLocked || isWatchPartySyncHold()) return;
             const current = getEpisodeTime() || 0;
             const dur = (state.manifest?.episodeDuration && state.manifest.episodeDuration > 0)
                 ? state.manifest.episodeDuration
@@ -3404,7 +3007,7 @@
 
         function seekTo(targetSeconds, options = {}) {
             const fromRemoteSync = Boolean(options && options.fromRemoteSync);
-            if (state.wpLocked && !fromRemoteSync) return;
+            if ((state.wpLocked || isWatchPartySyncHold()) && !fromRemoteSync) return;
             if (fromRemoteSync) {
                 state.wpSuppressLeaderControlUntil = Date.now() + 1200;
             }
@@ -3569,32 +3172,40 @@
         let lastReportedProgressTime = 0;
 
         function reportPlaybackProgress(force = false) {
+            const video = dom.video;
+            if (!video || !state.playbackTicket || video.seeking || state.isSeeking || state.seekPendingAck || state.switchingMedia) return;
+            if (state.wpMode) {
+                if (!state.initialPlaybackStarted || isWatchPartySyncHold() || video.readyState < 2) return;
+                // A room seek can change currentTime before a single local frame plays.
+                const ranges = video.played;
+                let played = false;
+                for (let i = 0; i < ranges.length; i++) {
+                    if (video.currentTime > ranges.start(i) && video.currentTime <= ranges.end(i) + 0.05) {
+                        played = true;
+                        break;
+                    }
+                }
+                if (!played || (video.paused && !force && !video.ended)) return;
+            }
             const ct = getEpisodeTime();
-            if (!Number.isFinite(ct) || ct < 0) return;
+            if (!Number.isFinite(ct) || ct < 0 || (Number.isFinite(state.pendingPlaybackTarget) && state.pendingStartPosition > 1)) return;
             const now = Date.now();
             const currentFloorSec = Math.floor(ct);
 
-            // Throttle: no máximo a cada 5 segundos ou se forçado (pause, seek, beforeunload)
-            if (!force && (now - lastReportedProgressTime < 5000 || currentFloorSec === lastReportedProgressSec)) {
-                return;
-            }
+            if (currentFloorSec === lastReportedProgressSec || (!force && now - lastReportedProgressTime < 5000)) return;
 
-            lastReportedProgressTime = now;
-            lastReportedProgressSec = currentFloorSec;
-
-            const durationSec = Math.floor(state.manifest?.episodeDuration || (Number.isFinite(dom.video.duration) ? dom.video.duration : 0) || 0);
-            const completed = durationSec > 0 && currentFloorSec >= Math.min(durationSec * 0.85, Math.max(0, durationSec - 90));
-
-            if (state.playbackTicket) {
-                wsSend({
-                    action: 'progress',
-                    playbackTicket: state.playbackTicket,
-                    position: currentFloorSec,
-                    duration: durationSec,
-                    completed,
-                    audio: state.selectedAudio || '',
-                    subtitle: state.selectedSubtitleTrackId && state.selectedSubtitleTrackId !== 'off' ? state.selectedSubtitleTrackId : ''
-                });
+            // A partial HLS window does not describe the duration of the episode.
+            const durationSec = Math.floor(state.manifest?.episodeDuration || (!state.manifest?.windowOnDemand && Number.isFinite(video.duration) ? video.duration : 0));
+            if (wsSend({
+                action: 'progress', progressTarget,
+                playbackTicket: state.playbackTicket,
+                position: currentFloorSec,
+                duration: durationSec,
+                audio: state.selectedAudio || '',
+                subtitle: state.selectedSubtitleTrackId && state.selectedSubtitleTrackId !== 'off' ? state.selectedSubtitleTrackId : ''
+            })) {
+                lastReportedProgressTime = now;
+                lastReportedProgressSec = currentFloorSec;
             }
         }
 
@@ -3655,7 +3266,7 @@
                 maybePrefetchNextSubtitleBlock(ct);
             }
 
-            // Notifica Core com a posição exata para persistência contínua
+            // O Service calcula o progresso a partir do player desta conta.
             reportPlaybackProgress(false);
         });
 
@@ -4654,7 +4265,7 @@
                 }
                 if (window.parent && window.parent !== window) {
                     const inv = collectAvailableInventoryForPrefs();
-                    window.parent.postMessage({
+                    sendPlayerEvent({
                         type: 'anirium:player:prefs-changed',
                         workId: state.workId || '',
                         prefs: {
@@ -4662,7 +4273,7 @@
                             ...inv,
                             source
                         }
-                    }, '*');
+                    });
                 }
             } catch {}
         }
@@ -4733,7 +4344,7 @@
             const showNext = hasNextEp && (showEd || nearEnd);
 
             const isActivelyPlaying = Boolean(state.playbackTicket && state.currentStreamUrl && dom.video && !dom.video.paused && dom.video.readyState >= 2 && duration > 60);
-            const allowAutoSkip = isActivelyPlaying && !state.wpLocked && state.wpMode !== 'live_launch';
+            const allowAutoSkip = isActivelyPlaying && !state.wpLocked && !isWatchPartySyncHold() && state.wpMode !== 'live_launch';
 
             if (allowAutoSkip && showOp && !op.sceneActive && prefs.autoSkipOp && autoSkippedOpEp !== state.episode) {
                 autoSkippedOpEp = state.episode;
@@ -5546,7 +5157,7 @@
                     action: 'set_audio',
                     playbackTicket: state.playbackTicket,
                     audio: lang,
-                    position: Number((getEpisodeTime() || 0).toFixed(2))
+                    position: Number((getEpisodeTime() || 0).toFixed(3))
                 });
             }
             if (state.hls && Array.isArray(state.hls.audioTracks) && state.hls.audioTracks.length > 1) {
@@ -5767,7 +5378,96 @@
 
             const isM3u8 = /\.m3u8(?:[?#]|$)/i.test(streamUrl);
             if (isM3u8 && window.Hls && window.Hls.isSupported()) {
+                class AniriumWsHlsLoader {
+                    constructor(config) {
+                        this.config = config;
+                        this.reqId = null;
+                        this.aborted = false;
+                        this.stats = {
+                            aborted: false,
+                            loaded: 0,
+                            total: 0,
+                            retry: 0,
+                            chunkCount: 0,
+                            bwEstimate: 0,
+                            loading: { start: 0, first: 0, end: 0 },
+                            parsing: { start: 0, end: 0 },
+                            buffering: { start: 0, first: 0, end: 0 }
+                        };
+                    }
+                    destroy() {
+                        this.abort();
+                    }
+                    abort() {
+                        this.aborted = true;
+                        this.stats.aborted = true;
+                        if (this.reqId && wsHlsPending.has(this.reqId)) {
+                            const pending = wsHlsPending.get(this.reqId);
+                            clearTimeout(pending.timer);
+                            wsHlsPending.delete(this.reqId);
+                        }
+                        this.reqId = null;
+                    }
+                    load(context, config, callbacks) {
+                        this.aborted = false;
+                        const now = performance.now();
+                        this.stats = {
+                            aborted: false,
+                            loaded: 0,
+                            total: 0,
+                            retry: 0,
+                            chunkCount: 0,
+                            bwEstimate: 0,
+                            loading: { start: now, first: 0, end: 0 },
+                            parsing: { start: 0, end: 0 },
+                            buffering: { start: 0, first: 0, end: 0 }
+                        };
+                        let parsedUrl;
+                        try {
+                            parsedUrl = new URL(context.url, window.location.href);
+                        } catch {
+                            callbacks.onError({ code: 400, text: 'invalid_url' }, context, null, this.stats);
+                            return;
+                        }
+                        const path = parsedUrl.pathname;
+                        const ticket = parsedUrl.searchParams.get('playbackTicket') || state.playbackTicket || '';
+                        const reqId = `hls-${++wsHlsRequestSeq}`;
+                        this.reqId = reqId;
+                        const timeoutMs = (config && config.loadPolicy && config.loadPolicy.maxLoadTimeMs) || (config && config.timeout) || 15000;
+                        const timer = setTimeout(() => {
+                            if (!wsHlsPending.has(reqId)) return;
+                            wsHlsPending.delete(reqId);
+                            if (this.aborted) return;
+                            callbacks.onTimeout(this.stats, context, null);
+                        }, timeoutMs);
+                        wsHlsPending.set(reqId, {
+                            timer,
+                            resolve: (res) => {
+                                if (this.aborted) return;
+                                const doneAt = performance.now();
+                                this.stats.loading.first = doneAt;
+                                this.stats.loading.end = doneAt;
+                                if (!res || res.status !== 200) {
+                                    callbacks.onError({ code: (res && res.status) || 503, text: (res && res.error) || 'ws_hls_error' }, context, null, this.stats);
+                                    return;
+                                }
+                                const payload = res.binary !== undefined ? res.binary : (res.text || '');
+                                const byteLen = payload instanceof ArrayBuffer ? payload.byteLength : String(payload).length;
+                                this.stats.loaded = byteLen;
+                                this.stats.total = byteLen;
+                                this.stats.chunkCount = 1;
+                                callbacks.onSuccess({ url: context.url, data: payload }, this.stats, context, null);
+                            }
+                        });
+                        if (!wsSend({ action: 'hls_fetch', requestId: reqId, path, playbackTicket: ticket })) {
+                            clearTimeout(timer);
+                            wsHlsPending.delete(reqId);
+                            callbacks.onError({ code: 503, text: 'ws_disconnected' }, context, null, this.stats);
+                        }
+                    }
+                }
                 const hlsConfig = {
+                    loader: AniriumWsHlsLoader,
                     startPosition: startPosition >= 0 ? startPosition : 0,
                     liveSyncDurationCount: 1,
                     liveMaxLatencyDurationCount: Infinity,
@@ -5813,7 +5513,7 @@
                 });
 
                 hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
-                    if (dom.video && state.playbackRate && state.playbackRate !== 1) {
+                    if (!state.wpMode && dom.video && state.playbackRate && state.playbackRate !== 1) {
                         dom.video.playbackRate = state.playbackRate;
                     }
                     if (startPosition > 0 && Math.abs((dom.video.currentTime || 0) - startPosition) > 1.5) {
@@ -5821,10 +5521,10 @@
                     }
                     state.videoReadyForStartup = true;
                     if (state.initialPlaybackStarted) {
-                        if (!state.wpLocked && !isWatchPartySyncHold() && !hasParentWatchPartyCode()) {
+                        if (!state.wpLocked && !state.wpMode && !isWatchPartySyncHold()) {
                             dom.video.play().catch(() => {});
                         } else if (window.parent && window.parent !== window) {
-                            try { window.parent.postMessage({ type: 'anirium:player:ready' }, '*'); } catch {}
+                            sendPlayerEvent({ type: 'anirium:player:ready', mediaReady: state.initialPlaybackStarted, positionSeconds: getEpisodeTime() || 0 });
                         }
                     } else {
                         releaseStartupGateIfReady('video_ready');
@@ -5876,7 +5576,7 @@
                 hls.attachMedia(dom.video);
             } else {
                 dom.video.src = streamUrl;
-                if (dom.video && state.playbackRate && state.playbackRate !== 1) {
+                if (!state.wpMode && dom.video && state.playbackRate && state.playbackRate !== 1) {
                     dom.video.playbackRate = state.playbackRate;
                 }
                 if (startPosition > 0) {
@@ -5884,10 +5584,10 @@
                 }
                 state.videoReadyForStartup = true;
                 if (state.initialPlaybackStarted) {
-                    if (!state.wpLocked && !isWatchPartySyncHold() && !hasParentWatchPartyCode()) {
+                    if (!state.wpLocked && !state.wpMode && !isWatchPartySyncHold()) {
                         dom.video.play().catch(() => {});
                     } else if (window.parent && window.parent !== window) {
-                        try { window.parent.postMessage({ type: 'anirium:player:ready' }, '*'); } catch {}
+                        sendPlayerEvent({ type: 'anirium:player:ready', mediaReady: state.initialPlaybackStarted, positionSeconds: getEpisodeTime() || 0 });
                     }
                 } else {
                     releaseStartupGateIfReady('video_ready');
@@ -5966,11 +5666,11 @@
                 console.warn('[PlayerPro] Próximo episódio não disponível:', nextEp, maxEp);
                 return;
             }
-            if (typeof wsSend === 'function' && wsSend({ action: 'episode_step', delta })) {
+            if (typeof wsSend === 'function' && wsSend({ action: 'episode_step', delta, progressTarget })) {
                 return;
             }
             if (window.parent && window.parent !== window) {
-                window.parent.postMessage({ type: 'anirium:player:step-episode', delta }, window.location.origin);
+                sendPlayerEvent({ type: 'anirium:player:step-episode', delta });
                 return;
             }
             // Navegação de episódio controlada diretamente pelo player via Anirium Service
@@ -6337,6 +6037,7 @@
                         try { serviceWs.close(); } catch (e) {}
                     }
                     const ws = new WebSocket(`${SERVICE_WS_ORIGIN}/ws`);
+                    ws.binaryType = 'arraybuffer';
                     serviceWs = ws;
                     connectTimer = setTimeout(() => {
                         if (settled) return;
@@ -6384,9 +6085,38 @@
 
                     ws.onmessage = (evt) => {
                         if (serviceWs !== ws) return;
+                        if (evt.data instanceof ArrayBuffer) {
+                            try {
+                                const buf = evt.data;
+                                if (buf.byteLength < 4) return;
+                                const view = new DataView(buf);
+                                const headerLen = view.getUint32(0, false);
+                                if (buf.byteLength < 4 + headerLen) return;
+                                const headerJson = new TextDecoder().decode(new Uint8Array(buf, 4, headerLen));
+                                const hdr = JSON.parse(headerJson);
+                                if (hdr && hdr.requestId && wsHlsPending.has(hdr.requestId)) {
+                                    const pending = wsHlsPending.get(hdr.requestId);
+                                    clearTimeout(pending.timer);
+                                    wsHlsPending.delete(hdr.requestId);
+                                    pending.resolve({
+                                        status: hdr.status || 200,
+                                        contentType: hdr.contentType || 'video/mp2t',
+                                        binary: buf.slice(4 + headerLen)
+                                    });
+                                }
+                            } catch (e) {}
+                            return;
+                        }
                         try {
                             const msg = JSON.parse(evt.data);
                             const payload = msg.payload || {};
+                            if (msg.event === 'hls_response' && payload.requestId && wsHlsPending.has(payload.requestId)) {
+                                const pending = wsHlsPending.get(payload.requestId);
+                                clearTimeout(pending.timer);
+                                wsHlsPending.delete(payload.requestId);
+                                pending.resolve(payload);
+                                return;
+                            }
                             if (payload && payload.requestId && wsPendingRequests.has(payload.requestId)) {
                                 const pending = wsPendingRequests.get(payload.requestId);
                                 if (!pending.expectedEvent || pending.expectedEvent === msg.event) {
@@ -6397,12 +6127,8 @@
                             }
 
                             if (msg.event === 'status') {
-                                if (msg.version) updateVersionBadge(msg.version);
-                                if (msg.locale) setPlayerLanguage(msg.locale);
-                                return;
-                            }
-
-                            if (msg.event === 'status') {
+                                if (msg.version || payload.version) updateVersionBadge(msg.version || payload.version);
+                                if (msg.locale || payload.locale) setPlayerLanguage(msg.locale || payload.locale);
                                 if (payload.theme && typeof window.__aniriumApplyTheme === 'function') {
                                     window.__aniriumApplyTheme(payload.theme);
                                 }
@@ -6672,26 +6398,17 @@
                                 if (msg.payload && typeof handleP2pStatsPayload === 'function') {
                                     handleP2pStatsPayload(msg.payload);
                                 }
+                            } else if (msg.event === 'progress_delta' && progressTarget === 'site') {
+                                sendPlayerEvent({
+                                    type: 'anirium:player:progress',
+                                    positionSeconds: payload.positionSeconds,
+                                    durationSeconds: payload.durationSeconds,
+                                    completed: payload.completed,
+                                });
                             } else if (msg.event === 'episode_step') {
                                 const delta = Number(msg.payload?.delta || 0);
-                                if ((delta === -1 || delta === 1) && window.parent && window.parent !== window) {
-                                    window.parent.postMessage({ type: 'anirium:player:step-episode', delta }, window.location.origin);
-                                }
-                            } else if (msg.event === 'party_state') {
-                                if (typeof handlePartyStateEvent === 'function') {
-                                    handlePartyStateEvent(msg.payload || {});
-                                }
-                            } else if (msg.event === 'party_sync') {
-                                if (typeof handlePartySyncEvent === 'function') {
-                                    handlePartySyncEvent(msg.payload || {});
-                                }
-                            } else if (msg.event === 'party_delta') {
-                                if (state.wpLocked && msg.payload && typeof applyWatchPartySync === 'function') {
-                                    applyWatchPartySync(msg.payload);
-                                }
-                            } else if (msg.event === 'party_chat') {
-                                if (typeof handlePartyChatEvent === 'function') {
-                                    handlePartyChatEvent(msg.payload || {});
+                                if (!state.wpLocked && !isWatchPartySyncHold() && (delta === -1 || delta === 1)) {
+                                    sendPlayerEvent({ type: 'anirium:player:step-episode', delta });
                                 }
                             }
                         } catch (e) {}
@@ -6731,7 +6448,7 @@
                                     if (Number.isFinite(position) && position > 0) state.initialResumeTime = position;
                                 }
                                 state.playbackTicket = '';
-                                window.__aniriumNeedsServiceRecovery = true;
+                                if (typeof window !== 'undefined') window.__aniriumNeedsServiceRecovery = true;
                                 if (!hasBufferedMedia) {
                                     state.currentStreamUrl = '';
                                     state.manifest = null;
@@ -6915,6 +6632,7 @@
                 episodeCount: state.totalEpisodes || 0,
                 autoStart: true,
                 resumePosition: state.initialResumeTime || 0,
+                followRoom: Boolean(state.wpLocked),
                 preferredQuality: state.selectedQuality || initPrefs.quality || '1080p',
                 preferredAudio: state.selectedAudio || initPrefs.audioLang || initPrefs.primaryAudioLang || 'jpn'
             };
@@ -7016,7 +6734,7 @@
 
             // Pula para porcentagem do vídeo (0 a 9)
             if (/^Digit[0-9]$/.test(e.code) || /^Numpad[0-9]$/.test(e.code)) {
-                if (state.wpLocked) return;
+                if (state.wpLocked || isWatchPartySyncHold()) return;
                 const digit = parseInt(e.key, 10);
                 if (!isNaN(digit)) {
                     e.preventDefault();
@@ -7032,7 +6750,7 @@
                 }
             }
 
-            if (state.wpLocked && ['Space', 'KeyK', 'ArrowLeft', 'KeyJ', 'ArrowRight', 'KeyL', 'KeyN', 'KeyP', 'Comma', 'Period'].includes(e.code)) {
+            if ((state.wpLocked || isWatchPartySyncHold()) && ['Space', 'KeyK', 'ArrowLeft', 'KeyJ', 'ArrowRight', 'KeyL', 'KeyN', 'KeyP', 'Comma', 'Period'].includes(e.code)) {
                 return;
             }
             switch (e.code) {
@@ -7127,14 +6845,6 @@
             }
         });
 
-        function hasParentWatchPartyCode() {
-            try {
-                return Boolean(window.parent && window.parent !== window && window.parent.AniriumWatchParty?.getActiveCode?.());
-            } catch {
-                return false;
-            }
-        }
-
         function isWatchPartySyncHold() {
             return state.wpPhase === 'stabilizing' || state.wpPhase === 'overtime';
         }
@@ -7142,28 +6852,6 @@
         function ensureWatchPartyAutoplay() {
             if (state.wpPhase !== 'playing' || !dom.video) return;
             if (!dom.video.paused) return;
-            if (!state.wpInitialAligned) {
-                state.wpInitialAligned = true;
-                try {
-                    const syncUntil = Number((window.parent && window.parent !== window && window.parent.__aniriumWatchPartySyncUntil) || 0);
-                    const clockOffset = Number((window.parent && window.parent !== window && window.parent.__aniriumServerClockOffsetMs) || 0);
-                    if (syncUntil > 0) {
-                        const startAt = Math.max(0, ((Date.now() + clockOffset) - syncUntil) / 1000);
-                        if (startAt > 0.15 && startAt < 30) {
-                            dom.video.currentTime = startAt;
-                        }
-                        setTimeout(() => {
-                            try {
-                                if (!dom.video || dom.video.paused) return;
-                                const targetNow = Math.max(0, ((Date.now() + clockOffset) - syncUntil) / 1000);
-                                if (Math.abs((dom.video.currentTime || 0) - targetNow) > 0.35 && targetNow < 45) {
-                                    dom.video.currentTime = targetNow;
-                                }
-                            } catch {}
-                        }, 2000);
-                    }
-                } catch {}
-            }
             const p = dom.video.play();
             if (p && typeof p.catch === 'function') {
                 p.catch(() => {
@@ -7177,9 +6865,11 @@
 
         function applyWatchPartyRoomMode() {
             document.body.classList.toggle('wp-room-locked', Boolean(state.wpLocked));
-            document.body.classList.toggle('wp-room-playing', Boolean(state.wpLocked && state.wpPhase === 'playing'));
-            if (isWatchPartySyncHold() && dom.video && !dom.video.paused) {
-                dom.video.pause();
+            document.body.classList.toggle('wp-room-active', Boolean(state.wpMode));
+            document.body.classList.toggle('wp-room-hold', isWatchPartySyncHold());
+            if (state.wpMode) {
+                state.playbackRate = 1;
+                if (isWatchPartySyncHold() && !dom.video.paused) dom.video.pause();
             }
         }
         applyWatchPartyRoomMode();
@@ -7192,42 +6882,43 @@
         }
 
         let wpLastBufferPostAt = 0;
+        function reportLeaderControl(action) {
+            if (state.wpMode !== 'party' || state.wpLocked || isWatchPartySyncHold() || !state.initialPlaybackStarted) return;
+            if (Date.now() < (state.wpSuppressLeaderControlUntil || 0) &&
+                (action === 'seek' || (action === 'play' && state.wpDesiredPlaying) || (action === 'pause' && !state.wpDesiredPlaying))) return;
+            if (action === 'play' || action === 'pause') state.wpDesiredPlaying = action === 'play';
+            sendPlayerEvent({
+                type: 'anirium:wp:leader-control', action,
+                positionSeconds: Number((getEpisodeTime() || 0).toFixed(3)),
+            });
+        }
+
+        dom.video.addEventListener('ended', () => {
+            reportPlaybackProgress(true);
+            if (state.wpMode) sendPlayerEvent({ type: 'anirium:wp:ended' });
+        });
         setInterval(() => {
-            try {
-                if (window.parent && window.parent !== window) {
-                    const parentLocked = typeof window.parent.__aniriumWatchPartyLocked === 'boolean'
-                        ? window.parent.__aniriumWatchPartyLocked
-                        : state.wpLocked;
-                    const parentPhase = typeof window.parent.__aniriumWatchPartyPhase === 'string'
-                        ? window.parent.__aniriumWatchPartyPhase
-                        : state.wpPhase;
-                    if (parentLocked !== state.wpLocked || parentPhase !== state.wpPhase) {
-                        state.wpLocked = parentLocked;
-                        state.wpPhase = parentPhase;
-                        applyWatchPartyRoomMode();
-                    }
-                    if (isWatchPartySyncHold() && Date.now() - wpLastBufferPostAt >= 2000) {
-                        wpLastBufferPostAt = Date.now();
-                        window.parent.postMessage({
-                            type: 'anirium:wp:buffer',
-                            bufferedSeconds: getWatchPartyBufferedSeconds()
-                        }, '*');
-                    }
-                    if (state.wpLocked && state.wpPhase === 'playing' && dom.video && !dom.video.paused && dom.video.currentTime > 0.2) {
-                        window.parent.postMessage({ type: 'anirium:wp:playing' }, '*');
-                    }
-                }
-            } catch {}
-        }, 500);
+            if (!state.wpMode || !state.initialPlaybackStarted || dom.video.ended) return;
+            const now = Date.now();
+            if (now - wpLastBufferPostAt < (state.wpMode === 'party' && !isWatchPartySyncHold() ? 900 : 1900)) return;
+            wpLastBufferPostAt = now;
+            if (isWatchPartySyncHold() || state.wpMode === 'live_launch') {
+                sendPlayerEvent({
+                    type: 'anirium:wp:buffer',
+                    bufferedSeconds: getWatchPartyBufferedSeconds(),
+                    positionSeconds: Number((getEpisodeTime() || 0).toFixed(3)),
+                });
+            } else if (!dom.video.paused && !state.isSeeking) {
+                reportLeaderControl('pulse');
+            }
+        }, 1000);
 
         function applyWatchPartySync(msg) {
             if (dom.video) {
                 const remoteEpisode = String(msg.episodeId || '').toLowerCase();
                 if (remoteEpisode && remoteEpisode !== String(state.epId || '').toLowerCase()) {
                     if (!dom.video.paused) dom.video.pause();
-                    if (window.parent && window.parent !== window) {
-                        window.parent.postMessage({ type: 'anirium:wp:episode-change', episodeId: remoteEpisode }, '*');
-                    }
+                    sendPlayerEvent({ type: 'anirium:wp:episode-change', episodeId: remoteEpisode });
                     return;
                 }
                 if (typeof msg.controlsLocked === 'boolean') {
@@ -7239,13 +6930,22 @@
                 if (msg.phase) {
                     state.wpPhase = String(msg.phase);
                 }
-                applyWatchPartyRoomMode();
                 const isSyncHold = state.wpPhase === 'stabilizing' || state.wpPhase === 'overtime';
-                const targetPos = Number(msg.positionSeconds ?? 0);
-                state.wpSuppressLeaderControlUntil = Date.now() + 1200;
+                const targetPos = Number(msg.positionSeconds);
+                state.wpDesiredPlaying = !isSyncHold && (msg.status === 'playing' || msg.isPlaying === true);
+                state.wpSuppressLeaderControlUntil = Date.now() + 350;
+                applyWatchPartyRoomMode();
+                if (state.initialPlaybackStarted === false) {
+                    if (state.wpLocked && !state.currentStreamUrl && Number.isFinite(targetPos)) {
+                        state.initialResumeTime = Math.max(0, targetPos);
+                    }
+                    return;
+                }
                 const currentEpPos = typeof getEpisodeTime === 'function' ? (getEpisodeTime() || 0) : (dom.video.currentTime || 0);
                 const drift = targetPos - currentEpPos;
-                if (Number.isFinite(targetPos) && Math.abs(drift) > 0.45) {
+                const playing = state.wpDesiredPlaying;
+                // Paused positions and explicit seeks must land on the leader's frame.
+                if (Number.isFinite(targetPos) && Math.abs(drift) > (playing ? 0.15 : 0.0005)) {
                     const origin = typeof getActiveTimelineOffset === 'function' ? getActiveTimelineOffset() : 0;
                     const localTarget = targetPos - origin;
                     let targetBuffered = false;
@@ -7267,61 +6967,51 @@
                             dom.video.currentTime = Math.max(0, targetPos - offset);
                         } catch {}
                     }
-                } else if (Number.isFinite(targetPos) && !isSyncHold && (msg.status === 'playing' || msg.isPlaying === true) && Math.abs(drift) > 0.15) {
+                } else if (Number.isFinite(targetPos) && playing && Math.abs(drift) > 1 / 30) {
                     try {
-                        dom.video.playbackRate = drift > 0 ? 1.06 : 0.94;
+                        dom.video.playbackRate = 1 + drift;
                         clearTimeout(state.wpRateResetTimer);
                         state.wpRateResetTimer = setTimeout(() => {
                             try { if (dom.video) dom.video.playbackRate = 1.0; } catch {}
-                        }, 1500);
+                        }, 1000);
                     } catch {}
                 } else if (dom.video.playbackRate !== 1.0) {
                     try { dom.video.playbackRate = 1.0; } catch {}
                 }
-                state.wpDesiredPlaying = !isSyncHold && (msg.status === 'playing' || msg.isPlaying === true);
                 if (isSyncHold || msg.status === 'paused' || msg.isPlaying === false) {
                     if (!dom.video.paused) {
                         dom.video.pause();
                     }
                 } else if (state.wpDesiredPlaying && dom.video.paused) {
-                    state.initialPlaybackStarted = true;
-                    if (dom.centralOverlay) dom.centralOverlay.style.display = 'none';
                     ensureWatchPartyAutoplay();
                 }
                 return;
             }
         }
 
-        // Recebe credenciais e contexto do Core via postMessage
+        // Recebe credenciais e contexto apenas da janela que incorporou o player.
         window.addEventListener('message', (event) => {
+            if (!parentOrigin || event.source !== window.parent || event.origin !== parentOrigin) return;
             const msg = event.data;
             if (!msg || typeof msg !== 'object') return;
             if (msg.type === 'anirium:watch-party:sync') {
                 applyWatchPartySync(msg);
-                return;
-            }
-            if (msg.type === 'anirium:wp:state') {
+            } else if (msg.type === 'anirium:wp:state') {
                 state.wpLocked = Boolean(msg.locked);
+                state.wpMode = String(msg.mode || '');
                 state.wpPhase = String(msg.phase || '');
-                applyWatchPartyRoomMode();
-                if ((state.wpPhase === 'stabilizing' || state.wpPhase === 'overtime') && dom.video && !dom.video.paused) {
-                    state.wpSuppressLeaderControlUntil = Date.now() + 900;
-                    dom.video.pause();
+                if (!state.wpMode) {
+                    state.playbackRate = parseFloat(localStorage.getItem('anirium_playback_rate') || '1') || 1;
+                    dom.video.playbackRate = state.playbackRate;
                 }
-            } else if (msg.type === 'anirium:core:init-player') {
-                Object.assign(state, msg.payload || {});
-                initPlayer();
+                applyWatchPartyRoomMode();
             }
         });
 
         initPlayer();
-        if (window.parent && window.parent !== window) {
-            try { window.parent.postMessage({ type: 'anirium:player:ready' }, '*'); } catch {}
-        }
+        sendPlayerEvent({ type: 'anirium:player:ready', mediaReady: state.initialPlaybackStarted, positionSeconds: getEpisodeTime() || 0 });
     </script>
     <style>
-        #wp-toggle-btn,
-        #btn-party { display: none !important; }
         body.wp-room-locked #btn-play-pause,
         body.wp-room-locked button[onclick*="seekRelative"],
         body.wp-room-locked #btn-prev-ep,
@@ -7329,28 +7019,9 @@
         body.wp-room-locked #btn-next-ep-float,
         body.wp-room-locked #btn-skip-op,
         body.wp-room-locked #btn-skip-ed,
-        body.wp-room-locked #wp-toggle-btn,
-        body.wp-room-locked #btn-party { display: none !important; }
-        body.wp-room-locked #timeline-box { pointer-events: none !important; }
-        body.wp-room-playing #btn-speed,
-        body.wp-room-playing #btn-auto-skip,
-        body.wp-room-playing #btn-bg-stages { display: none !important; }
-        #wp-drawer { position: fixed; top: 0; right: 0; bottom: 0; width: 320px; max-width: 92vw; background: rgba(13, 13, 18, 0.96); backdrop-filter: blur(16px); border-left: 1px solid rgba(255,255,255,0.1); z-index: 9990; transform: translateX(100%); transition: transform .22s ease; display: flex; flex-direction: column; color: #f4f4f5; font-family: system-ui, -apple-system, sans-serif; }
-        #wp-drawer.wp-open { transform: translateX(0); }
-        .wp-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid rgba(255,255,255,0.08); font-weight: 700; font-size: 14px; }
-        .wp-close { background: transparent; border: 0; color: #a1a1aa; font-size: 18px; cursor: pointer; }
-        .wp-body { flex: 1; display: flex; flex-direction: column; overflow: hidden; padding: 14px; gap: 12px; }
-        .wp-btn { width: 100%; border: 0; border-radius: 10px; padding: 10px 12px; font-weight: 600; font-size: 13px; cursor: pointer; color: #fff; background: #7c3aed; }
-        .wp-btn-live { background: #dc2626; }
-        .wp-btn-ghost { background: rgba(255,255,255,0.08); color: #e4e4e7; }
-        .wp-input { width: 100%; box-sizing: border-box; background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; padding: 9px 11px; color: #fff; font-size: 13px; }
-        .wp-pill { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
-        .wp-pill-leader { background: rgba(124,58,237,0.25); color: #c4b5fd; }
-        .wp-pill-member { background: rgba(255,255,255,0.1); color: #d4d4d8; }
-        .wp-chat-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px; font-size: 13px; }
-        .wp-chat-msg { background: rgba(255,255,255,0.05); border-radius: 10px; padding: 8px 10px; line-height: 1.35; word-break: break-word; }
-        .wp-chat-author { font-weight: 700; color: #c4b5fd; }
-        #wp-error { display: none; font-size: 12px; color: #fca5a5; background: rgba(220,38,38,0.15); border: 1px solid rgba(220,38,38,0.3); padding: 8px 10px; border-radius: 8px; }
+        body.wp-room-active #btn-speed { display: none !important; }
+        body.wp-room-locked #timeline-box,
+        body.wp-room-hold #timeline-box { pointer-events: none !important; }
         .p2p-handshake-orb { width: 22px; height: 22px; border-radius: 999px; background: conic-gradient(from 0deg, #ff6b6b, #ffc766, #65dda2, #60a5fa, #c084fc, #ff6b6b); box-shadow: 0 0 22px rgba(255,255,255,0.28); animation: anirium-float-orb 1.8s ease-in-out infinite, anirium-spin-orb 2.4s linear infinite; }
         @keyframes anirium-float-orb { 0%, 100% { transform: translateY(0) scale(0.95); } 50% { transform: translateY(-7px) scale(1.1); } }
         @keyframes anirium-spin-orb { from { filter: hue-rotate(0deg); } to { filter: hue-rotate(360deg); } }
@@ -7542,49 +7213,6 @@
             else bind();
         })();
     </script>
-
-    <aside id="wp-drawer" aria-label="Watch Party e Chat">
-        <div class="wp-head">
-            <span>👥 Watch Party &amp; Live</span>
-            <button type="button" id="wp-close-btn" class="wp-close" aria-label="Fechar">✕</button>
-        </div>
-        <div class="wp-body">
-            <div id="wp-error"></div>
-
-            <div id="wp-lobby-view" style="display:flex;flex-direction:column;gap:10px;">
-                <p style="margin:0;font-size:12px;color:#a1a1aa;line-height:1.45;">
-                    Crie sua sala para assistir em grupo. Seus amigos entram pelo seu <strong>@handle</strong> na aba <strong>Salas</strong>.
-                </p>
-                <input id="wp-create-password" type="password" class="wp-input" placeholder="Senha opcional (deixe vazio para aberta)" maxlength="64" autocomplete="new-password">
-                <button type="button" id="wp-create-party-btn" class="wp-btn">Criar e Compartilhar Sala</button>
-            </div>
-
-            <div id="wp-active-view" style="display:none;flex-direction:column;gap:10px;flex:1;min-height:0;">
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-                    <div style="display:flex;align-items:center;gap:6px;">
-                        <span id="wp-room-code" style="font-family:monospace;font-weight:800;letter-spacing:1px;"></span>
-                        <span id="wp-role-badge" class="wp-pill wp-pill-member">Participante</span>
-                    </div>
-                    <div style="display:flex;gap:6px;">
-                        <button type="button" id="wp-copy-code-btn" class="wp-btn wp-btn-ghost" style="width:auto;padding:5px 8px;font-size:11px;">Copiar</button>
-                        <button type="button" id="wp-leave-btn" class="wp-btn wp-btn-ghost" style="width:auto;padding:5px 8px;font-size:11px;">Sair</button>
-                    </div>
-                </div>
-                <div id="wp-status-line" style="font-size:12px;color:#a1a1aa;"></div>
-                <div id="wp-member-lock-note" style="display:none;font-size:11px;color:#d4d4d8;background:rgba(255,255,255,0.06);padding:6px 8px;border-radius:8px;">
-                    Sincronizado com o líder da sala.
-                </div>
-                <button type="button" id="wp-start-all-btn" class="wp-btn" style="display:none;">Iniciar para todos</button>
-
-                <div id="wp-chat-list" class="wp-chat-list"></div>
-
-                <form id="wp-chat-form" style="display:flex;gap:6px;">
-                    <input id="wp-chat-input" class="wp-input" placeholder="Mensagem no chat..." maxlength="500" autocomplete="off">
-                    <button type="submit" class="wp-btn" style="width:auto;padding:0 14px;">Enviar</button>
-                </form>
-            </div>
-        </div>
-    </aside>
 
     <script>
         // Persist & restore exact per-episode quality, audio, and subtitle selection
