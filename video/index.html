@@ -2890,6 +2890,15 @@
         function togglePlay() {
             if (state.wpLocked || isWatchPartySyncHold()) return;
             if (dom.video.paused) {
+                if (typeof playbackGateHold !== 'undefined' && playbackGateHold.active && state.selectedSubtitleTrackId && state.selectedSubtitleTrackId !== 'off') {
+                    const epTime = getEpisodeTime() || 0;
+                    const hasVideoBuffer = (getBrowserBufferedEnd() > epTime + 1) || ((state.serverCachedEnd || 0) > epTime + 1);
+                    if (hasVideoBuffer) {
+                        const blk = Math.floor(Math.max(0, epTime) / 60) * 60;
+                        state.subtitleGateBypassKey = `${state.selectedSubtitleTrackId}:${blk}`;
+                        evaluatePlaybackProgressGate();
+                    }
+                }
                 dom.video.play().catch(() => {});
             } else {
                 dom.video.pause();
@@ -3038,7 +3047,9 @@
                         }
                     }
                 }
-                if (!inBufferedRange && localTarget >= -0.25 && Number.isFinite(dom.video.duration) && localTarget <= dom.video.duration - 0.5 && state.serverCachedEnd > origin && targetSeconds <= state.serverCachedEnd - 0.5) {
+                // In a room, a server cache hit can still be outside this
+                // browser's decoded timeline. Ask the Service for that window.
+                if (!state.wpMode && !inBufferedRange && localTarget >= -0.25 && Number.isFinite(dom.video.duration) && localTarget <= dom.video.duration - 0.5 && state.serverCachedEnd > origin && targetSeconds <= state.serverCachedEnd - 0.5) {
                     inBufferedRange = true;
                 }
             }
@@ -3062,7 +3073,7 @@
             state.retiredWindowId = state.currentWindow?.id || '';
             state.seekPendingAck = true;
             state.isSeeking = true;
-            state.pendingSeekTarget = Math.floor(targetSeconds);
+            state.pendingSeekTarget = state.wpMode ? targetSeconds : Math.floor(targetSeconds);
             state.pendingPlaybackTarget = state.pendingSeekTarget;
             state.pendingStartPosition = null;
             state.currentWindow = null;
@@ -4048,8 +4059,18 @@
 
             const targetNow = getSubtitleTargetTime();
             const atAligned = Math.floor(Math.max(blockStart, targetNow) / 4) * 4;
-            subtitleRetryCooldowns[`${trackKey}:fast:${atAligned}:${blockStart}`] = Date.now() + 2000;
-            subtitleRetryCooldowns[`${trackKey}:full:${blockStart}`] = Date.now() + 2000;
+            const failKey = `${p.trackId}:${blockStart}`;
+            if (!state.subtitleBlockFailures || typeof state.subtitleBlockFailures !== 'object') {
+                state.subtitleBlockFailures = {};
+            }
+            const failCount = (state.subtitleBlockFailures[failKey] || 0) + 1;
+            state.subtitleBlockFailures[failKey] = failCount;
+            if (failCount >= 2) {
+                state.subtitleGateBypassKey = failKey;
+            }
+            const retryDelayMs = Math.min(10000, 2000 * Math.pow(2, Math.min(failCount - 1, 2)));
+            subtitleRetryCooldowns[`${trackKey}:fast:${atAligned}:${blockStart}`] = Date.now() + retryDelayMs;
+            subtitleRetryCooldowns[`${trackKey}:full:${blockStart}`] = Date.now() + retryDelayMs;
             state.loadingSubtitleId = p.trackId;
             evaluatePlaybackProgressGate();
             setTimeout(() => {
@@ -4060,7 +4081,7 @@
                         ensureSubtitlesForTime(retryTime, { fast: true, immediate: true });
                     }
                 }
-            }, 2100);
+            }, retryDelayMs + 100);
         }
 
         function fetchSubtitleTrack(trackId, force = false, options = {}) {
@@ -4634,7 +4655,9 @@
             if (activeSub) {
                 const covAhead = getSubtitleCoverageAhead(epTime);
                 const nearEnd = epDur > 0 && (epDur - epTime) <= 1.0;
-                if (!nearEnd && covAhead <= 0.15) {
+                const currentBlockKey = `${state.selectedSubtitleTrackId}:${Math.floor(Math.max(0, epTime) / 60) * 60}`;
+                const gateBypassed = state.subtitleGateBypassKey === currentBlockKey;
+                if (!nearEnd && !gateBypassed && covAhead <= 0.15) {
                     blockReason = String(state.selectedSubtitleTrackId).startsWith('translated-')
                         ? 'Traduzindo legenda...'
                         : 'Carregando legenda...';
@@ -5446,7 +5469,8 @@
                             resolve: (res) => {
                                 if (this.aborted) return;
                                 const doneAt = performance.now();
-                                this.stats.loading.first = doneAt;
+                                const elapsedMs = Math.max(1, doneAt - now);
+                                this.stats.loading.first = now + Math.max(0.5, elapsedMs * 0.25);
                                 this.stats.loading.end = doneAt;
                                 if (!res || res.status !== 200) {
                                     callbacks.onError({ code: (res && res.status) || 503, text: (res && res.error) || 'ws_hls_error' }, context, null, this.stats);
@@ -5454,9 +5478,14 @@
                                 }
                                 const payload = res.binary !== undefined ? res.binary : (res.text || '');
                                 const byteLen = payload instanceof ArrayBuffer ? payload.byteLength : String(payload).length;
+                                const bitsPerSecond = byteLen > 0 ? Math.round((byteLen * 8 * 1000) / elapsedMs) : 0;
                                 this.stats.loaded = byteLen;
                                 this.stats.total = byteLen;
                                 this.stats.chunkCount = 1;
+                                this.stats.bwEstimate = bitsPerSecond;
+                                if (byteLen >= 32768 && bitsPerSecond > 0) {
+                                    state.wsHlsLastBps = bitsPerSecond;
+                                }
                                 callbacks.onSuccess({ url: context.url, data: payload }, this.stats, context, null);
                             }
                         });
@@ -5475,9 +5504,10 @@
                     maxBufferLength: 300,
                     maxMaxBufferLength: 600,
                     backBufferLength: 1800,
-                    maxBufferHole: 0.5,
-                    nudgeMaxRetry: 8,
-                    nudgeOffset: 0.1,
+                    maxBufferHole: 1.5,
+                    maxFragLookUpTolerance: 0.5,
+                    nudgeMaxRetry: 12,
+                    nudgeOffset: 0.15,
                     highBufferWatchdogPeriod: 1,
                     startFragPrefetch: true,
                     lowLatencyMode: false,
@@ -5541,7 +5571,11 @@
                 hls.on(window.Hls.Events.ERROR, (event, data) => {
                     if (!data || state.hls !== hls) return;
                     if (!data.fatal) {
-                        if (data.details === window.Hls.ErrorDetails.BUFFER_STALLED_ERROR || data.details === window.Hls.ErrorDetails.BUFFER_NUDGE_ON_STALL) {
+                        if (
+                            data.details === window.Hls.ErrorDetails.BUFFER_STALLED_ERROR ||
+                            data.details === window.Hls.ErrorDetails.BUFFER_NUDGE_ON_STALL ||
+                            data.details === window.Hls.ErrorDetails.BUFFER_APPEND_ERROR
+                        ) {
                             nudgeActiveHlsPlaylistRefresh();
                         }
                         return;
@@ -6887,6 +6921,31 @@
         }
         applyWatchPartyRoomMode();
 
+        // Only attest a decoded, stationary frame. A pending seek can already
+        // report its destination while the video still displays the old frame.
+        function watchPartyFrameColors(video) {
+            if (video.readyState < 2 || !video.paused || video.seeking || state.isSeeking ||
+                !video.videoWidth || !video.videoHeight) return '';
+            try {
+                const canvas = document.createElement('canvas');
+                canvas.width = canvas.height = 16;
+                const ctx = canvas.getContext('2d', { willReadFrequently: true });
+                ctx.drawImage(video, 0, 0, 16, 16);
+                const pixels = ctx.getImageData(0, 0, 16, 16).data;
+                let colors = '';
+                for (let y = 1; y <= 10; y += 3) {
+                    for (let x = 1; x < 16; x += 4) {
+                        const i = (y * 16 + x) * 4;
+                        const color = (pixels[i] & 0xe0) | ((pixels[i + 1] >> 3) & 0x1c) | (pixels[i + 2] >> 6);
+                        colors += color.toString(16).padStart(2, '0');
+                    }
+                }
+                return colors;
+            } catch {
+                return '';
+            }
+        }
+
         function getWatchPartyBufferedSeconds() {
             const position = Math.max(0, Number(getEpisodeTime()) || 0);
             const browserEnd = Number(getBrowserBufferedEnd()) || 0;
@@ -6896,7 +6955,8 @@
 
         let wpLastBufferPostAt = 0;
         function reportLeaderControl(action) {
-            if (state.wpMode !== 'party' || state.wpLocked || isWatchPartySyncHold() || !state.initialPlaybackStarted) return;
+            if (state.wpMode !== 'party' || state.wpLocked || isWatchPartySyncHold() || !state.initialPlaybackStarted ||
+                state.isSeeking || state.seekPendingAck) return;
             if (Date.now() < (state.wpSuppressLeaderControlUntil || 0) &&
                 (action === 'seek' || (action === 'play' && state.wpDesiredPlaying) || (action === 'pause' && !state.wpDesiredPlaying))) return;
             if (action === 'play' || action === 'pause') state.wpDesiredPlaying = action === 'play';
@@ -6918,6 +6978,7 @@
             if (isWatchPartySyncHold() || state.wpMode === 'live_launch') {
                 sendPlayerEvent({
                     type: 'anirium:wp:buffer',
+                    ...(isWatchPartySyncHold() ? { frameColors: watchPartyFrameColors(dom.video) } : {}),
                     bufferedSeconds: getWatchPartyBufferedSeconds(),
                     positionSeconds: Number((getEpisodeTime() || 0).toFixed(3)),
                 });

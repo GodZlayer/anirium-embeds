@@ -55,3 +55,45 @@ test("subtitle requests follow playback after an earlier zero-position target", 
   state.pendingSeekTarget = 540;
   assert.equal(target(), 540);
 });
+
+test("playback progress gate releases pause hold when current subtitle block is bypassed", () => {
+  const code = extract("let playbackGateHold =", "// Ticker de alta precisão");
+  let pausedCalls = 0;
+  let playedCalls = 0;
+  let loadingStates = [];
+  const state = {
+    currentStreamUrl: "ws://local/hls/window-1-1-video/continuous-master.m3u8",
+    selectedSubtitleTrackId: "sub-por",
+    manifest: { episodeDuration: 1440 },
+    initialPlaybackStarted: true,
+    switchingMedia: false,
+    subtitleGateBypassKey: ""
+  };
+  const dom = {
+    video: {
+      paused: false,
+      ended: false,
+      duration: 1440,
+      pause() { this.paused = true; pausedCalls++; },
+      play() { this.paused = false; playedCalls++; return Promise.resolve(); }
+    }
+  };
+  const fn = runInNewContext(`(() => { ${code}; return evaluatePlaybackProgressGate; })()`, {
+    state,
+    dom,
+    getEpisodeTime: () => 5,
+    getSubtitleCoverageAhead: () => 0,
+    isComplementaryAutoModeActive: () => false,
+    setMediaSwitchLoading: (active, reason = "") => loadingStates.push({ active, reason })
+  });
+
+  fn();
+  assert.equal(pausedCalls, 1);
+  assert.equal(dom.video.paused, true);
+
+  state.subtitleGateBypassKey = "sub-por:0";
+  fn();
+  assert.equal(dom.video.paused, false);
+  assert.equal(playedCalls, 1);
+  assert.equal(loadingStates[loadingStates.length - 1].active, false);
+});

@@ -34,6 +34,30 @@ test("party synchronization applies remote seeks when participant controls are l
   assert.equal(seeks[0].remote, true);
 });
 
+test("a party seek outside the local buffer requests the exact position even with a full Service cache", () => {
+  const sent = [];
+  const video = { currentTime: 4, duration: 36, buffered: { length: 1, start: () => 0, end: () => 12.192 } };
+  const state = { wpLocked: true, wpMode: "party", playbackTicket: "local", manifest: { episodeDuration: 36, windowOnDemand: true },
+    serverCachedEnd: 36, currentStreamUrl: "local", hls: { destroy() {} } };
+  const seek = runInNewContext(`(${extract("function seekTo(", "// Timeline Scrubber").trim()})`, {
+    state, dom: { video, timeCurrent: {}, timelineProgress: { style: {} }, timelineThumb: { style: {} }, badgeStatus: {} },
+    isWatchPartySyncHold: () => false, isContinuousStreamActive: () => true, getActiveTimelineOffset: () => 0,
+    nudgeActiveHlsPlaylistRefresh() {}, updateSubtitleCue() {}, reportPlaybackProgress() {}, formatTime: String,
+    wsSend: message => sent.push(message),
+  });
+  seek(16.36);
+  assert.equal(sent.length, 0);
+  seek(9.36, { fromRemoteSync: true });
+  assert.equal(video.currentTime, 9.36);
+  assert.equal(sent.length, 0);
+  seek(16.36, { fromRemoteSync: true });
+  assert.equal(video.currentTime, 9.36);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].action, "seek");
+  assert.equal(sent[0].position, 16.36);
+  assert.equal(state.pendingSeekTarget, 16.36);
+});
+
 test("only a local played range contributes progress, including after a late join", () => {
   const state = { epId: "ea293166-b5f1-4c44-b334-7cb58ace09b1", wpMode: "party", wpLocked: true, playbackTicket: "local", initialPlaybackStarted: true,
     manifest: { windowOnDemand: true }, pendingPlaybackTarget: 0, pendingStartPosition: 0 };
@@ -67,6 +91,27 @@ test("only a local played range contributes progress, including after a late joi
   assert.equal(sent[0].action, "progress");
   assert.equal(sent[0].progressTarget, "site");
   assert.equal(sent[0].completed, undefined);
+});
+
+test("party samples only a paused, decoded frame after the seek completes", () => {
+  const state = { isSeeking: false };
+  const video = { paused: true, seeking: false, readyState: 2, videoWidth: 640, videoHeight: 360 };
+  const data = new Uint8ClampedArray(16 * 16 * 4);
+  data.set([255, 32, 128, 255], (1 * 16 + 1) * 4);
+  data.set([0, 255, 0, 255], (10 * 16 + 13) * 4);
+  const ctx = { drawImage() {}, getImageData: () => ({ data }) };
+  const sample = runInNewContext(`(${extract("function watchPartyFrameColors(", "function getWatchPartyBufferedSeconds(").trim()})`, {
+    state, document: { createElement: () => ({ getContext: () => ctx }) },
+  });
+  assert.equal(sample(video), "e6" + "00".repeat(14) + "1c");
+  for (const pending of [{ seeking: true }, { paused: false }, { readyState: 1 }, { videoWidth: 0 }]) {
+    assert.equal(sample({ ...video, ...pending }), "");
+  }
+  state.isSeeking = true;
+  assert.equal(sample(video), "");
+  state.isSeeking = false;
+  ctx.drawImage = () => { throw new Error("no frame"); };
+  assert.equal(sample(video), "");
 });
 
 test("party readiness reports buffered time ahead of the episode position", () => {
