@@ -1387,7 +1387,7 @@
         const progressTarget = parentOrigin && params.get('progressTarget') === 'site' ? 'site' : 'service';
 
         function sendPlayerEvent(message) {
-            if (parentOrigin) window.parent.postMessage(message, parentOrigin);
+            if (parentOrigin) window.parent.postMessage({ episodeId: state.epId, ...message }, parentOrigin);
         }
 
         const PLAYER_I18N = {
@@ -2011,6 +2011,7 @@
             serviceSessionId: '',
             deviceId: params.get('deviceId') || '',
             playbackTicket: '',
+            playbackGeneration: 0,
             sourcesCount: 0,
             manifest: null,
             selectedQuality: '',
@@ -3197,7 +3198,7 @@
             // A partial HLS window does not describe the duration of the episode.
             const durationSec = Math.floor(state.manifest?.episodeDuration || (!state.manifest?.windowOnDemand && Number.isFinite(video.duration) ? video.duration : 0));
             if (wsSend({
-                action: 'progress', progressTarget,
+                action: 'progress', progressTarget, episodeId: state.epId,
                 playbackTicket: state.playbackTicket,
                 position: currentFloorSec,
                 duration: durationSec,
@@ -5690,6 +5691,8 @@
             state.episode = nextEp;
             state.epId = '';
             state.playbackTicket = '';
+            state.playbackGeneration = 0;
+            state.serviceSessionId = '';
             state.currentStreamUrl = '';
             state.manifest = null;
             state.initialResumeTime = 0;
@@ -6009,6 +6012,13 @@
         // ==========================================
         //  WEBSOCKET NATIVO: TELEMETRIA E EVENTOS REAL-TIME
         // ==========================================
+        function acceptsPlaybackEvent(msg) {
+            if (msg.sessionId && state.serviceSessionId && msg.sessionId !== state.serviceSessionId) return false;
+            if (msg.generation && state.playbackGeneration && Number(msg.generation) !== state.playbackGeneration) return false;
+            const episodeId = msg.payload?.catalogIdentity?.episodeId ?? msg.payload?.episodeId;
+            return !episodeId || !state.epId || episodeId === state.epId;
+        }
+
         function scheduleServiceReconnect() {
             if (wsIntentionalClose || wsReconnectTimer) return;
             wsReconnectTimer = setTimeout(() => {
@@ -6177,6 +6187,7 @@
                                 return;
                             }
 
+                            if (!acceptsPlaybackEvent(msg)) return;
                             if (msg.event === 'telemetry') {
                                 if (!state.playbackTicket) return;
                                 const p = payload;
@@ -6287,7 +6298,6 @@
                                 }
                             } else if (msg.event === 'window_ready') {
                                 if (!state.playbackTicket) return;
-                                if (msg.generation && state.playbackGeneration && Number(msg.generation) !== state.playbackGeneration) return;
                                 const p = payload;
                                 state.seekPendingAck = false;
                                 const readyPlaylist = p.continuousPlaylistUrl || p.playlistUrl;
@@ -6335,7 +6345,6 @@
                                 }
                             } else if (msg.event === 'subtitle_data') {
                                 if (!state.playbackTicket) return;
-                                if (msg.generation && state.playbackGeneration && Number(msg.generation) !== state.playbackGeneration) return;
                                 state.loadingSubtitleId = '';
                                 renderSubMenu();
                                 handleWSSubtitleDataWithAutoTranslate(payload);
@@ -6448,6 +6457,8 @@
                                     if (Number.isFinite(position) && position > 0) state.initialResumeTime = position;
                                 }
                                 state.playbackTicket = '';
+                                state.playbackGeneration = 0;
+                                state.serviceSessionId = '';
                                 if (typeof window !== 'undefined') window.__aniriumNeedsServiceRecovery = true;
                                 if (!hasBufferedMedia) {
                                     state.currentStreamUrl = '';
@@ -6637,7 +6648,7 @@
                 preferredAudio: state.selectedAudio || initPrefs.audioLang || initPrefs.primaryAudioLang || 'jpn'
             };
             if (UUID_RE.test(String(state.workId || ''))) {
-                if (!UUID_RE.test(String(state.epId || '')) && String(state.format || '').toUpperCase() !== 'MOVIE' && !await supportsVirtualCatalogEpisodes()) {
+                if (!UUID_RE.test(String(state.epId || '')) && (state.wpMode || (String(state.format || '').toUpperCase() !== 'MOVIE' && !await supportsVirtualCatalogEpisodes()))) {
                     dom.badgeStatus.innerText = tr('statusServiceNeedsUpdate');
                     dom.badgeStatus.className = 'badge-status warn mono';
                     dom.overlayStatus.innerText = tr('overlayServiceNeedsUpdate');
@@ -6682,6 +6693,8 @@
                 }
 
                 state.playbackTicket = prepData.playbackTicket || '';
+                state.playbackGeneration = Number(prepData.generation || 0);
+                state.serviceSessionId = prepData.sessionId || '';
                 state.sourcesCount = Number(prepData.sources || 0);
                 if (!state.wpLocked && state.initialResumeTime <= 0 && Number.isFinite(Number(prepData.resumePositionSeconds)) && Number(prepData.resumePositionSeconds) > 2) {
                     state.initialResumeTime = Math.floor(Number(prepData.resumePositionSeconds));
@@ -6915,7 +6928,8 @@
 
         function applyWatchPartySync(msg) {
             if (dom.video) {
-                const remoteEpisode = String(msg.episodeId || '').toLowerCase();
+                if (typeof msg.episodeId !== 'string' || !msg.episodeId) return;
+                const remoteEpisode = msg.episodeId.toLowerCase();
                 if (remoteEpisode && remoteEpisode !== String(state.epId || '').toLowerCase()) {
                     if (!dom.video.paused) dom.video.pause();
                     sendPlayerEvent({ type: 'anirium:wp:episode-change', episodeId: remoteEpisode });

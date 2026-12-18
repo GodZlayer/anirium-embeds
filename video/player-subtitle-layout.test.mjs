@@ -26,6 +26,7 @@ test("party synchronization applies remote seeks when participant controls are l
     setTimeout: () => {},
   });
 
+  sync({ positionSeconds: 40, isPlaying: true });
   sync({ episodeId: "episode", positionSeconds: 30, isPlaying: true });
 
   assert.equal(seeks.length, 1);
@@ -34,7 +35,7 @@ test("party synchronization applies remote seeks when participant controls are l
 });
 
 test("only a local played range contributes progress, including after a late join", () => {
-  const state = { wpMode: "party", wpLocked: true, playbackTicket: "local", initialPlaybackStarted: true,
+  const state = { epId: "ea293166-b5f1-4c44-b334-7cb58ace09b1", wpMode: "party", wpLocked: true, playbackTicket: "local", initialPlaybackStarted: true,
     manifest: { windowOnDemand: true }, pendingPlaybackTarget: 0, pendingStartPosition: 0 };
   const video = { currentTime: 910, readyState: 3, duration: 12, played: { length: 0 } };
   const sent = [];
@@ -59,6 +60,7 @@ test("only a local played range contributes progress, including after a late joi
   report(true);
   report(true);
   assert.equal(sent.length, 1);
+  assert.equal(sent[0].episodeId, state.epId);
   assert.equal(sent[0].position, 913);
   assert.equal(sent[0].duration, 0);
   assert.equal(sent[0].playbackTicket, "local");

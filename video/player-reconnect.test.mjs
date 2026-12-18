@@ -33,6 +33,14 @@ test("virtual episodes send their catalog work identity only to a compatible ser
   assert.equal(payload.workId, workId);
   assert.equal(payload.episode, 4);
   assert.equal(payload.episodeId, undefined);
+  for (const wpMode of ['party', 'live_launch']) {
+    assert.equal(await makePayload({ ...state, wpMode }, {}), undefined);
+    assert.equal(await makePayload({ ...state, wpMode, format: 'MOVIE', epId: '' }, {}), undefined);
+    const epId = '00000000-0000-4000-8000-000000000002';
+    const valid = await makePayload({ ...state, epId, wpMode, wpLocked: true }, {});
+    assert.equal(valid.episodeId, epId);
+    assert.equal(valid.followRoom, true);
+  }
   supported = false;
   assert.equal(await makePayload(state, {}), undefined);
   assert.match(dom.overlayStatus.innerText, /Atualize o Anirium Service/);
@@ -193,4 +201,14 @@ test("player retries after synchronous websocket construction failure", async ()
   await Promise.resolve();
   await Promise.resolve();
   assert.equal(api.attempts(), 2);
+});
+
+test("the service player accepts only the current episode, generation and session", () => {
+  const state = { epId: "ea293166-b5f1-4c44-b334-7cb58ace09b1", playbackGeneration: 4, serviceSessionId: "tab-a" };
+  const accepts = runInNewContext(`(${extract("function acceptsPlaybackEvent(", "function scheduleServiceReconnect()").trim()})`, { state });
+  assert.equal(accepts({ generation: 4, sessionId: "tab-a", payload: { episodeId: state.epId } }), true);
+  assert.equal(accepts({ generation: 4, payload: {} }), true);
+  assert.equal(accepts({ generation: 3 }), false);
+  assert.equal(accepts({ sessionId: "tab-b" }), false);
+  assert.equal(accepts({ payload: { catalogIdentity: { episodeId: "other" } } }), false);
 });
