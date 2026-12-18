@@ -2077,9 +2077,19 @@
         let wsIntentionalClose = false;
         let playerInitialization = null;
         let wsRequestSeq = 0;
+        let wsConsecutiveTimeouts = 0;
         const wsPendingRequests = new Map();
         const wsHlsPending = new Map();
         let wsHlsRequestSeq = 0;
+
+        function recordWsTimeout(wsRef) {
+            wsConsecutiveTimeouts += 1;
+            const target = wsRef || serviceWs;
+            if (wsConsecutiveTimeouts >= 2 && target && target.readyState === WebSocket.OPEN) {
+                wsConsecutiveTimeouts = 0;
+                try { target.close(); } catch (e) {}
+            }
+        }
 
         function wsSend(payload) {
             if (!serviceWs || serviceWs.readyState !== WebSocket.OPEN) return false;
@@ -2100,6 +2110,7 @@
                 const requestId = `req-${++wsRequestSeq}-${Date.now()}`;
                 const timer = setTimeout(() => {
                     wsPendingRequests.delete(requestId);
+                    recordWsTimeout(serviceWs);
                     reject(new Error(`Timeout aguardando ${expectedEvent}`));
                 }, timeoutMs);
                 wsPendingRequests.set(requestId, { resolve, reject, timer, expectedEvent });
@@ -5462,6 +5473,7 @@
                             if (!wsHlsPending.has(reqId)) return;
                             wsHlsPending.delete(reqId);
                             if (this.aborted) return;
+                            recordWsTimeout(serviceWs);
                             callbacks.onTimeout(this.stats, context, null);
                         }, timeoutMs);
                         wsHlsPending.set(reqId, {
@@ -6098,6 +6110,7 @@
                     ws.onopen = () => {
                         if (serviceWs !== ws) return;
                         clearTimeout(connectTimer);
+                        wsConsecutiveTimeouts = 0;
                         console.info('[PlayerPro WS] Conectado ao daemon local em tempo real');
                         dom.badgeStatus.innerText = '● CONECTADO EM TEMPO REAL (WS)';
                         dom.badgeStatus.className = 'badge-status mono';
@@ -6129,6 +6142,7 @@
 
                     ws.onmessage = (evt) => {
                         if (serviceWs !== ws) return;
+                        wsConsecutiveTimeouts = 0;
                         if (evt.data instanceof ArrayBuffer) {
                             try {
                                 const buf = evt.data;
@@ -6181,21 +6195,14 @@
                                 if (hsOrb) hsOrb.style.display = 'none';
                                 if (orbs) orbs.style.display = 'flex';
                                 if (window.__aniriumNeedsServiceRecovery) {
-                                    let bufAhead = 0;
-                                    try {
-                                        if (dom.video && dom.video.buffered && dom.video.buffered.length > 0) {
-                                            bufAhead = dom.video.buffered.end(dom.video.buffered.length - 1) - (dom.video.currentTime || 0);
-                                        }
-                                    } catch {}
-                                    if (state.hls && state.currentStreamUrl && dom.video && !dom.video.error && bufAhead > 2) {
-                                        // Still playing smoothly from MSE buffer; defer full re-init until buffer runs low.
-                                        const overlay = document.getElementById('central-overlay');
-                                        if (overlay) overlay.style.display = 'none';
-                                    } else {
+                                    if (!state.playbackTicket) {
                                         window.__aniriumNeedsServiceRecovery = false;
                                         if (typeof initPlayer === 'function') {
                                             initPlayer();
                                         }
+                                    } else {
+                                        const overlay = document.getElementById('central-overlay');
+                                        if (overlay) overlay.style.display = 'none';
                                     }
                                 }
                             }
@@ -6462,10 +6469,20 @@
                         if (serviceWs !== ws) return;
                         serviceWs = null;
                         wsConnectPromise = null;
+                        wsConsecutiveTimeouts = 0;
                         for (const [reqId, pending] of wsPendingRequests.entries()) {
                             clearTimeout(pending.timer);
                             pending.reject(new Error('WebSocket desconectado'));
                             wsPendingRequests.delete(reqId);
+                        }
+                        if (typeof wsHlsPending !== 'undefined' && wsHlsPending instanceof Map) {
+                            for (const [reqId, pending] of wsHlsPending.entries()) {
+                                clearTimeout(pending.timer);
+                                wsHlsPending.delete(reqId);
+                                try {
+                                    pending.resolve({ status: 503, error: 'ws_disconnected' });
+                                } catch (e) {}
+                            }
                         }
                         if (state.inFlightSubtitleRequests instanceof Map) {
                             state.inFlightSubtitleRequests.clear();
