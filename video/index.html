@@ -6529,6 +6529,33 @@
                                     syncStreamSelection(true);
                                 } else if (!state.currentStreamUrl && p.window?.status === 'stalled' && p.window.quality === state.selectedQuality) {
                                     dom.overlayStatus.innerText = 'Não foi possível preparar a fonte. Aguardando novas opções...';
+                                } else if (
+                                    !state.currentStreamUrl &&
+                                    Boolean(p.discoveryComplete) &&
+                                    !p.inventoryScanning &&
+                                    (!Array.isArray(p.qualities) || p.qualities.length === 0) &&
+                                    (!p.window || p.window.status !== 'ready')
+                                ) {
+                                    const discoveredCount = Number(p.totalSources ?? p.activeLinks ?? state.sourcesCount ?? 0);
+                                    const orbPulse = dom.centralOverlay?.querySelector('.orb-pulse');
+                                    const stagesPanel = document.getElementById('startup-stages-panel');
+                                    const headingEl = document.getElementById('overlay-heading');
+                                    if (orbPulse) orbPulse.style.display = 'none';
+                                    if (stagesPanel) stagesPanel.style.display = 'none';
+                                    if (headingEl) headingEl.innerText = 'Nenhuma fonte disponível';
+                                    dom.badgeStatus.innerText = tr('statusNoSources');
+                                    dom.badgeStatus.className = 'badge-status warn mono';
+                                    dom.overlayStatus.innerText = discoveredCount > 0
+                                        ? `${discoveredCount} fonte${discoveredCount === 1 ? '' : 's'} encontrada${discoveredCount === 1 ? '' : 's'}, mas nenhuma respondeu ou possui peers ativos no momento.`
+                                        : noSourcesMessage(null, state.title, state.episode);
+                                } else if (!state.currentStreamUrl && (!p.window || p.window.status !== 'ready')) {
+                                    const peersCount = Number(p.peers || 0);
+                                    const elapsedMs = state.swarmStartedAt ? (Date.now() - state.swarmStartedAt) : 0;
+                                    if (peersCount === 0 && elapsedMs >= 8000) {
+                                        dom.overlayStatus.innerText = 'Buscando peers na rede P2P (0 peers conectados no momento)...';
+                                    } else if (peersCount > 0 && elapsedMs >= 4000) {
+                                        dom.overlayStatus.innerText = `Conectado a ${peersCount} peer${peersCount === 1 ? '' : 's'} — preparando vídeo...`;
+                                    }
                                 } else if (!state.seekPendingAck && p.window && p.window.status === 'ready' && telePlaylist && (!state.currentStreamUrl || state.isSeeking || state.switchingMedia) && windowMatchesPendingSeek(p.window, Number(p.cachedEnd || 0))) {
                                     attachWindowStream(p.window, Number(p.cachedEnd || 0));
                                 }
@@ -6940,6 +6967,7 @@
                     subtitleProgress: Math.max(state.subtitleProgress || 0, prepData.reusedSession ? 60 : 20)
                 });
 
+                state.swarmStartedAt = Date.now();
                 dom.badgeStatus.innerText = tr('statusSwarmConnected');
                 dom.overlayStatus.innerText = tr('overlaySwarmActive');
 
