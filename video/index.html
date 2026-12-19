@@ -5396,6 +5396,7 @@
                     Math.abs((dom.video.currentTime || 0) - state.wpRecoveryPosition) < 2) return;
             }
             state.hlsRecoveryAttempts = 0;
+            state.hlsExhaustedResyncDone = false;
         }
 
         function playStream(streamUrl, sourceLabel, options = {}) {
@@ -5623,7 +5624,21 @@
                         }
                         return;
                     }
-                    if (state.hlsRecoveryAttempts >= 8) return;
+                    if (state.hlsRecoveryAttempts >= 8) {
+                        if (!state.hlsExhaustedResyncDone) {
+                            state.hlsExhaustedResyncDone = true;
+                            console.warn('[PlayerPro HLS] Limite de recuperação atingido; solicitando ressincronização da playlist.');
+                            nudgeActiveHlsPlaylistRefresh();
+                            if (dom.seekSpinner && state.initialPlaybackStarted) {
+                                dom.seekSpinner.style.display = 'flex';
+                            }
+                            if (dom.badgeStatus) {
+                                dom.badgeStatus.innerText = '● RECONECTANDO';
+                                dom.badgeStatus.className = 'badge-status mono';
+                            }
+                        }
+                        return;
+                    }
                     if (state.wpMode) state.wpRecoveryPosition = dom.video.currentTime || 0;
                     state.hlsRecoveryAttempts++;
                     const attempt = state.hlsRecoveryAttempts;
