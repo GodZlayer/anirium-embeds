@@ -7167,7 +7167,10 @@
         body.wp-room-locked #btn-skip-ed,
         body.wp-room-active #btn-speed { display: none !important; }
         body.wp-room-locked #timeline-box,
-        body.wp-room-hold #timeline-box { pointer-events: none !important; }
+        body.wp-room-locked .controls-row { display: none !important; }
+        body.wp-room-hold #btn-play-pause,
+        body.wp-room-hold button[onclick*="seekRelative"],
+        body.wp-room-hold #timeline-box { opacity: 0.45; pointer-events: none !important; }
         .p2p-handshake-orb { width: 22px; height: 22px; border-radius: 999px; background: conic-gradient(from 0deg, #ff6b6b, #ffc766, #65dda2, #60a5fa, #c084fc, #ff6b6b); box-shadow: 0 0 22px rgba(255,255,255,0.28); animation: anirium-float-orb 1.8s ease-in-out infinite, anirium-spin-orb 2.4s linear infinite; }
         @keyframes anirium-float-orb { 0%, 100% { transform: translateY(0) scale(0.95); } 50% { transform: translateY(-7px) scale(1.1); } }
         @keyframes anirium-spin-orb { from { filter: hue-rotate(0deg); } to { filter: hue-rotate(360deg); } }
