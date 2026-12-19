@@ -6763,6 +6763,13 @@
 
                 if (!prepData || !prepData.ok) {
                     const reason = (prepData && (prepData.reason || prepData.statusCode)) || 'unknown';
+                    if (reason === 'ffmpeg_and_ffprobe_required') {
+                        try { wsSend({ action: 'open_service_ui' }); } catch {}
+                        dom.badgeStatus.innerText = tr('statusErrorReason', { reason: 'FFmpeg/FFprobe' });
+                        dom.badgeStatus.className = 'badge-status warn mono';
+                        dom.overlayStatus.innerText = 'FFmpeg e FFprobe não estão instalados. Abrimos o Anirium Service para você instalar.';
+                        return;
+                    }
                     if (reason === 'catalog_identity_required') {
                         dom.badgeStatus.innerText = tr('statusWorkUnconfirmed');
                         dom.badgeStatus.className = 'badge-status warn mono';
