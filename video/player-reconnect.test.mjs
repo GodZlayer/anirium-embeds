@@ -212,3 +212,21 @@ test("the service player accepts only the current episode, generation and sessio
   assert.equal(accepts({ sessionId: "tab-b" }), false);
   assert.equal(accepts({ payload: { catalogIdentity: { episodeId: "other" } } }), false);
 });
+
+test("pagehide flushes and releases only the bound playback before closing its socket", () => {
+  const events = [];
+  const sandbox = {
+    wsIntentionalClose: false, wsReconnectTimer: 12,
+    serviceWs: { readyState: 1, close: code => events.push(code) },
+    WebSocket: { OPEN: 1 }, progressTarget: "site",
+    state: { serviceSessionId: "session-1", playbackTicket: "grant-1" },
+    reportPlaybackProgress: forced => events.push(forced),
+    clearTimeout: handle => events.push(handle),
+    wsSend: msg => events.push(JSON.parse(JSON.stringify(msg))),
+  };
+  const disconnect = runInNewContext(`(${extract("function disconnectPlayer()", "window.addEventListener('pagehide'").trim()})`, sandbox);
+  disconnect();
+  disconnect();
+  assert.deepEqual(events, [true, 12, { action: "close_session", progressTarget: "site", sessionId: "session-1", playbackTicket: "grant-1" }, 1000]);
+  assert.match(html, /addEventListener\('pagehide', disconnectPlayer\)/);
+});

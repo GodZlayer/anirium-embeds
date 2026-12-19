@@ -2341,6 +2341,12 @@
             const timelineOrigin = Number.isFinite(state.attachedTimelineStart)
                 ? state.attachedTimelineStart
                 : (Number.isFinite(state.timelineStart) ? state.timelineStart : (state.episodeOffset || 0));
+            // A reused continuous playlist already contains the original
+            // timeline. Adding the requested window start would double a seek
+            // while the browser is still waiting for its new frame.
+            if (state.wpMode && isContinuous && dom.video.seeking) {
+                return Math.max(0, (dom.video.currentTime || 0) + timelineOrigin);
+            }
             if (isContinuous && !dom.video.seeking && !state.isSeeking) {
                 if (state.hls?.playingDate) {
                     const programTime = episodeTimeFromProgramDate(state.hls.playingDate);
@@ -3295,16 +3301,31 @@
 
         dom.video.addEventListener('progress', updateBufferBar);
 
-        window.addEventListener('beforeunload', () => {
+        function disconnectPlayer() {
+            if (wsIntentionalClose) return;
             wsIntentionalClose = true;
             reportPlaybackProgress(true);
             if (wsReconnectTimer) {
                 clearTimeout(wsReconnectTimer);
                 wsReconnectTimer = null;
             }
-            if (serviceWs && serviceWs.readyState === WebSocket.OPEN) {
-                try { serviceWs.close(); } catch (e) {}
+            if (serviceWs?.readyState === WebSocket.OPEN && state.playbackTicket && state.serviceSessionId) {
+                wsSend({ action: 'close_session', progressTarget, sessionId: state.serviceSessionId, playbackTicket: state.playbackTicket });
             }
+            try { serviceWs?.close(1000); } catch {}
+        }
+
+        window.addEventListener('pagehide', disconnectPlayer);
+        window.addEventListener('pageshow', event => {
+            if (!event.persisted || !wsIntentionalClose) return;
+            state.initialResumeTime = Math.max(0, getEpisodeTime() || 0);
+            state.playbackTicket = '';
+            state.playbackGeneration = 0;
+            state.serviceSessionId = '';
+            serviceWs = null;
+            wsConnectPromise = null;
+            wsIntentionalClose = false;
+            initPlayer();
         });
 
         // Volume
@@ -5367,6 +5388,16 @@
             return true;
         }
 
+        // A fragment can load successfully just before an append fails.
+        // Clear the retry budget only once the room has actually advanced.
+        function resetHlsRecoveryAfterProgress() {
+            if (state.wpMode && state.hlsRecoveryAttempts > 0) {
+                if (dom.video.seeking || dom.video.readyState < 2 ||
+                    Math.abs((dom.video.currentTime || 0) - state.wpRecoveryPosition) < 2) return;
+            }
+            state.hlsRecoveryAttempts = 0;
+        }
+
         function playStream(streamUrl, sourceLabel, options = {}) {
             if (!streamUrl) return;
             const startPosition = Number.isFinite(options.startPosition) && options.startPosition >= 0 ? options.startPosition : -1;
@@ -5576,7 +5607,7 @@
 
                 hls.on(window.Hls.Events.FRAG_BUFFERED, () => {
                     if (state.hls === hls && state.hlsRecoveryAttempts > 0) {
-                        state.hlsRecoveryAttempts = 0;
+                        resetHlsRecoveryAfterProgress();
                     }
                 });
 
@@ -5593,6 +5624,7 @@
                         return;
                     }
                     if (state.hlsRecoveryAttempts >= 8) return;
+                    if (state.wpMode) state.wpRecoveryPosition = dom.video.currentTime || 0;
                     state.hlsRecoveryAttempts++;
                     const attempt = state.hlsRecoveryAttempts;
                     console.warn('[PlayerPro HLS] Erro fatal recuperável:', data.type, data.details, 'tentativa:', attempt);
@@ -5669,7 +5701,7 @@
 
         dom.video.addEventListener('playing', () => {
             evaluatePlaybackProgressGate();
-            state.hlsRecoveryAttempts = 0;
+            resetHlsRecoveryAfterProgress();
             if (dom.seekSpinner) dom.seekSpinner.style.display = 'none';
             updateSubtitleCue(getEpisodeTime());
         });

@@ -34,6 +34,41 @@ test("party synchronization applies remote seeks when participant controls are l
   assert.equal(seeks[0].remote, true);
 });
 
+test("a partial fragment or an immediate replay does not renew a stalled party recovery", () => {
+  const state = { wpMode: "party", wpRecoveryPosition: 16, hlsRecoveryAttempts: 3 };
+  const video = { currentTime: 16.18, readyState: 4 };
+  const reset = runInNewContext(`(${extract("function resetHlsRecoveryAfterProgress(", "function playStream(").trim()})`, { state, dom: { video } });
+  reset();
+  assert.equal(state.hlsRecoveryAttempts, 3);
+  video.currentTime = 18.5;
+  video.seeking = true;
+  reset();
+  assert.equal(state.hlsRecoveryAttempts, 3);
+  video.seeking = false;
+  reset();
+  assert.equal(state.hlsRecoveryAttempts, 0);
+  state.wpMode = "";
+  state.hlsRecoveryAttempts = 1;
+  video.currentTime = 16.1;
+  reset();
+  assert.equal(state.hlsRecoveryAttempts, 0);
+});
+
+test("a continuous party seek uses the attached origin while the new frame loads", () => {
+  const video = { currentTime: 16.36, seeking: true };
+  const state = { wpMode: "party", currentWindow: { start: 16 }, attachedTimelineStart: 0 };
+  const position = runInNewContext(`(${extract("function getEpisodeTime(", "function getSubtitleTargetTime(").trim()})`, {
+    state, dom: { video }, isContinuousStreamActive: () => true,
+  });
+  assert.equal(position(), 16.36);
+  state.wpMode = "live_launch";
+  state.attachedTimelineStart = 12;
+  video.currentTime = 4.36;
+  assert.equal(position(), 16.36);
+  video.seeking = false;
+  assert.equal(position(), 16.36);
+});
+
 test("a party seek outside the local buffer requests the exact position even with a full Service cache", () => {
   const sent = [];
   const video = { currentTime: 4, duration: 36, buffered: { length: 1, start: () => 0, end: () => 12.192 } };
