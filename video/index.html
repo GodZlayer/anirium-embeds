@@ -3360,6 +3360,7 @@
             const isFs = Boolean(document.fullscreenElement);
             dom.iconFsEnter.style.display = isFs ? 'none' : 'block';
             dom.iconFsExit.style.display = isFs ? 'block' : 'none';
+            scheduleSubtitleLayoutRefresh();
         });
 
         // ==========================================
@@ -4452,6 +4453,21 @@
             return Boolean(audioLang && subLang && audioLang === subLang);
         }
 
+        let subtitleLayoutRefreshFrame = null;
+        function scheduleSubtitleLayoutRefresh() {
+            if (subtitleLayoutRefreshFrame !== null) cancelAnimationFrame(subtitleLayoutRefreshFrame);
+            subtitleLayoutRefreshFrame = requestAnimationFrame(() => {
+                subtitleLayoutRefreshFrame = null;
+                state.lastRenderedCueSig = '';
+                updateSubtitleCue(getEpisodeTime());
+            });
+        }
+        if (typeof ResizeObserver !== 'undefined') {
+            new ResizeObserver(scheduleSubtitleLayoutRefresh).observe(dom.wrapper);
+        } else {
+            window.addEventListener('resize', scheduleSubtitleLayoutRefresh);
+        }
+
         function subtitleVideoBounds(boxWidth, boxHeight, videoWidth, videoHeight) {
             if (!(boxWidth > 0 && boxHeight > 0 && videoWidth > 0 && videoHeight > 0)) {
                 return { left: 0, top: 0, width: boxWidth, height: boxHeight };
@@ -4487,6 +4503,15 @@
             return root;
         }
 
+        function uniqueActiveSubtitleCues(cues) {
+            const seen = new Set();
+            return cues.filter(cue => {
+                if (seen.has(cue.text)) return false;
+                seen.add(cue.text);
+                return true;
+            });
+        }
+
         let lastLoggedCueTime = -1;
         function updateSubtitleCue(currentTime) {
             try { updateSkipActionOverlay(currentTime); } catch {}
@@ -4512,9 +4537,12 @@
             }
 
             const complementaryOnly = isComplementaryAutoModeActive();
-            const visibleCues = complementaryOnly
+            const eligibleCues = complementaryOnly
                 ? activeCues.filter(c => c.role === 'complementary' || (c.zone && c.zone !== 'bottom'))
                 : activeCues;
+            // The same text can arrive more than once after a layout or data refresh.
+            // Compare only simultaneously active cues, leaving distinct text and later repetitions intact.
+            const visibleCues = uniqueActiveSubtitleCues(eligibleCues);
 
             if (visibleCues.length > 0) {
                 const hideControls = dom.wrapper.classList.contains('hide-controls');
@@ -4531,7 +4559,7 @@
                     const topLayer = document.getElementById('sub-layer-top');
                     const posLayer = document.getElementById('sub-layer-pos');
                     const bottomLayer = document.getElementById('sub-layer-bottom');
-                    if (bottomLayer) bottomLayer.style.bottom = hideControls ? '30px' : '84px';
+                    if (bottomLayer) bottomLayer.style.bottom = `${Math.min(hideControls ? 30 : 84, Math.max(0, stage.clientHeight * 0.15))}px`;
                     if (topLayer) topLayer.innerHTML = '';
                     if (posLayer) posLayer.innerHTML = '';
                     if (bottomLayer) bottomLayer.innerHTML = '';

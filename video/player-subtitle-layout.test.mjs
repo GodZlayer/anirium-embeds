@@ -16,6 +16,16 @@ function extract(start, end) {
   return html.slice(from, to);
 }
 
+test("only identical simultaneously active subtitle texts are suppressed", () => {
+  const unique = runInNewContext(`(${extract("function uniqueActiveSubtitleCues(", "let lastLoggedCueTime").trim()})`);
+  const first = { text: "Olá", zone: "bottom" };
+  const duplicate = { text: "Olá", zone: "top" };
+  const other = { text: "Outra fala", zone: "top" };
+  const distinct = { text: "Olá!", zone: "bottom" };
+  assert.deepEqual(Array.from(unique([first, duplicate, other, distinct])), [first, other, distinct]);
+  assert.deepEqual(Array.from(unique([duplicate])), [duplicate]);
+});
+
 test("party synchronization applies remote seeks when participant controls are locked", () => {
   const state = { wpLocked: true, epId: "episode", wpPhase: "playing" };
   const video = { paused: false, playbackRate: 1 };
