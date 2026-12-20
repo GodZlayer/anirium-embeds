@@ -24,7 +24,7 @@ test("virtual episodes send their catalog work identity only to a compatible ser
   const i18nCode = extract('const PLAYER_I18N = {', 'function isPrivateLANHostname(host)');
   let supported = true;
   const dom = { badgeStatus: {}, overlayStatus: {} };
-  const makePayload = runInNewContext(`${i18nCode}\nconst tr = t;\n(async (state, initPrefs) => { ${code}; return preparePayload; })`, { dom, params: new URLSearchParams(''), supportsVirtualCatalogEpisodes: async () => supported });
+  const makePayload = runInNewContext(`${i18nCode}\nconst tr = t;\n(async (state, initPrefs) => { ${code}; return preparePayload; })`, { dom, EpisodeTimeline: { offer: enabled => enabled ? { timelineModes: ["timeline-v1"] } : {} }, params: new URLSearchParams(''), supportsVirtualCatalogEpisodes: async () => supported });
   const workId = '00000000-0000-4000-8000-000000000001';
   const state = { workId, epId: `${workId}:ep:4`, episode: 4, season: 1, title: 'Example', format: 'TV', aliases: [] };
   assert.equal(await makePayload({ ...state, workId: '' }, {}), undefined);
@@ -153,7 +153,7 @@ test("reconnected player waits for current quality before requesting a window", 
   const state = { playbackTicket: 'new-ticket', selectedQuality: '720p', selectedAudio: '', manifest: { qualities: [], audios: [], subtitleTracks: [], windowOnDemand: true }, qualitySourceCounts: {}, totalSources: 0 };
   const dom = { teleLinks: {}, telePeers: {}, teleRate: {}, overlayStatus: {}, video: {} };
   const sync = runInNewContext(`(${extract('async function syncStreamSelection(', '//  RENOVAÇÃO DE SESSÃO').replace(/\/\/\s*=+\s*$/, '').trim()})`, {
-    state, dom, loadAccountPlayerPrefs: () => ({}), renderQualityMenu: () => {}, renderAudioMenu: () => {}, renderSubMenu: () => {},
+    state, dom, loadAccountPlayerPrefs: () => ({}), renderPresentedQuality: () => {}, renderAudioMenu: () => {}, renderSubMenu: () => {},
     updateStartupStagesUI: () => {}, getEpisodeTime: () => 0, wsSend: message => { sent.push(message); return true; },
   });
   await sync();
