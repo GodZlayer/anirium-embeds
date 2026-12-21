@@ -1249,6 +1249,7 @@
         </div>
 
         <!-- Painel Inferior de Controles Customizados -->
+        <button hidden id="wp-resume" type="button" class="btn-ep-step" data-i18n="wpTapSync"></button>
         <footer class="player-controls">
             <!-- Timeline / Progress Bar -->
             <div class="timeline-container" id="timeline-box">
@@ -1451,6 +1452,7 @@
 
                 speedTitle: 'Velocidade de Reprodução',
                 qualityPreparing: 'Preparando',
+                wpTapSync: 'Toque para sincronizar',
                 audioCommentary: 'Comentário',
                 audioTitle: 'Faixas de Áudio',
                 subtitlesTitle: 'Legendas (C)',
@@ -1528,6 +1530,7 @@
 
                 speedTitle: 'Playback Speed',
                 qualityPreparing: 'Preparing',
+                wpTapSync: 'Tap to sync',
                 audioCommentary: 'Commentary',
                 audioTitle: 'Audio Tracks',
                 subtitlesTitle: 'Subtitles (C)',
@@ -1605,6 +1608,7 @@
 
                 speedTitle: '再生速度',
                 qualityPreparing: '準備中',
+                wpTapSync: 'タップして同期',
                 audioCommentary: '解説',
                 audioTitle: '音声トラック',
                 subtitlesTitle: '字幕 (C)',
@@ -1682,6 +1686,7 @@
 
                 speedTitle: 'Velocidad de Reproducción',
                 qualityPreparing: 'Preparando',
+                wpTapSync: 'Toca para sincronizar',
                 audioCommentary: 'Comentario',
                 audioTitle: 'Pistas de Audio',
                 subtitlesTitle: 'Subtítulos (C)',
@@ -1759,6 +1764,7 @@
 
                 speedTitle: 'Vitesse de lecture',
                 qualityPreparing: 'Préparation',
+                wpTapSync: 'Touchez pour synchroniser',
                 audioCommentary: 'Commentaire',
                 audioTitle: 'Pistes audio',
                 subtitlesTitle: 'Sous-titres (C)',
@@ -1836,6 +1842,7 @@
 
                 speedTitle: 'Wiedergabegeschwindigkeit',
                 qualityPreparing: 'Vorbereitung',
+                wpTapSync: 'Zum Synchronisieren tippen',
                 audioCommentary: 'Kommentar',
                 audioTitle: 'Audiospuren',
                 subtitlesTitle: 'Untertitel (C)',
@@ -1990,6 +1997,12 @@
             wpMode: params.get('wpMode') || '',
             wpPhase: params.get('wpPhase') || '',
             wpDesiredPlaying: false,
+            wpRoomId: params.get('wpRoomId') || '',
+            wpCursor: null,
+            wpFrame: null,
+            wpPendingTarget: null,
+            wpAutoplayBlocked: false,
+            wpSeekGeneration: 0,
             initialResumeTime: params.get('wpLocked') === '1' ? 0 : Math.max(0, Math.floor(Number(params.get('resume')) || 0)),
             hasResumed: false,
             title: params.get('title') || 'Anime',
@@ -2304,6 +2317,7 @@
         }
 
         function isContinuousStreamActive() {
+            if (state.isolatedWindow && state.isolatedWindow === state.currentWindow) return false;
             return Boolean(state.manifest?.continuousBuffer) || /\/continuous-master\.m3u8(?:[?#]|$)/i.test(state.currentStreamUrl || '');
         }
 
@@ -2349,10 +2363,10 @@
             // A reused continuous playlist already contains the original
             // timeline. Adding the requested window start would double a seek
             // while the browser is still waiting for its new frame.
-            if (state.wpMode && isContinuous && dom.video.seeking) {
+            if (isContinuous && (dom.video.seeking || state.isSeeking)) {
                 return Math.max(0, (dom.video.currentTime || 0) + timelineOrigin);
             }
-            if (isContinuous && !dom.video.seeking && !state.isSeeking) {
+            if (isContinuous) {
                 if (state.hls?.playingDate) {
                     const programTime = episodeTimeFromProgramDate(state.hls.playingDate);
                     if (programTime !== null) {
@@ -2693,12 +2707,12 @@
         function releaseStartupGateIfReady(reason = '') {
             if (state.initialPlaybackStarted) return;
             if (!state.videoReadyForStartup && reason !== 'custom_media') return;
-            const needsSub = !state.isCustomMedia &&
-                state.selectedSubtitleTrackId !== 'off' &&
-                (state.subtitleTracks.length > 0 || !state.discoveryComplete);
-            const subReady = !needsSub ||
-                (Boolean(state.selectedSubtitleTrackId) && getSubtitleCoverageAhead(getSubtitleTargetTime()) > 0.15);
-            if (!subReady) {
+            const selected = state.selectedSubtitleTrackId;
+            const needsSub = !state.isCustomMedia && selected !== 'off' && (Boolean(selected) || !state.discoveryComplete);
+            const target = needsSub && selected ? getSubtitleTargetTime() : 0;
+            const subReady = !needsSub || (Boolean(selected) && getSubtitleCoverageAhead(target) > 0.15);
+            const bypass = selected && state.subtitleGateBypassKey === `${selected}:${Math.floor(Math.max(0, target) / 60) * 60}`;
+            if (!subReady && !bypass) {
                 updateStartupStagesUI();
                 return;
             }
@@ -2707,8 +2721,9 @@
                 state.startupGateTimer = null;
             }
             state.initialPlaybackStarted = true;
-            state.subtitleReadyForStartup = true;
-            updateStartupStagesUI({ subtitleReady: true });
+            if (state.wpMode && state.wpPendingSync) applyWatchPartySync(state.wpPendingSync);
+            state.subtitleReadyForStartup = subReady;
+            updateStartupStagesUI({ subtitleReady: subReady });
             dom.centralOverlay.style.display = 'none';
             if (dom.video && dom.video.paused) {
                 if (!state.wpLocked && !state.wpMode && !isWatchPartySyncHold()) {
@@ -2823,7 +2838,7 @@
             if (!dom.video.paused) {
                 state.idleTimer = setTimeout(() => {
                     // Não esconde se houver menu aberto
-                    if (document.querySelector('.popover-card.open')) return;
+                    if (document.querySelector('.popover-card.open, .player-controls:hover, .player-controls:focus-within')) return;
                     dom.wrapper.classList.add('hide-controls');
                     dom.wrapper.classList.add('hide-cursor');
                 }, 3200);
@@ -2831,6 +2846,10 @@
         }
 
         dom.wrapper.addEventListener('mousemove', resetIdleTimer);
+        dom.wrapper.addEventListener('pointerdown', resetIdleTimer, { passive: true });
+        for (const name of ['focusin', 'focusout', 'pointerenter', 'pointerleave']) {
+            document.querySelector('.player-controls')?.addEventListener(name, resetIdleTimer);
+        }
         // Click & Double Click no corpo do Player (Play/Pause no centro, +-10s nas bordas)
         let clickTimeout = null;
         dom.wrapper.addEventListener('click', (e) => {
@@ -2845,6 +2864,7 @@
                 return;
             }
 
+            if (state.wpLocked || isWatchPartySyncHold()) return;
             const rect = dom.wrapper.getBoundingClientRect();
             const x = e.clientX - rect.left;
             const width = rect.width;
@@ -2884,6 +2904,7 @@
         });
 
         function closeAllPopovers() {
+            resetIdleTimer();
             document.querySelectorAll('.popover-card').forEach(c => c.classList.remove('open'));
         }
 
@@ -2910,6 +2931,10 @@
         // ==========================================
         function togglePlay() {
             if (state.wpLocked || isWatchPartySyncHold()) return;
+            const v2 = state.wpMode === 'party' && state.wpCursor && state.initialPlaybackStarted;
+            reportLeaderControl(dom.video.paused ? 'play' : 'pause');
+            // Start together on the coordinator's response. The leader can pause locally at once.
+            if (v2 && dom.video.paused) return;
             if (dom.video.paused) {
                 if (typeof playbackGateHold !== 'undefined' && playbackGateHold.active && state.selectedSubtitleTrackId && state.selectedSubtitleTrackId !== 'off') {
                     const epTime = getEpisodeTime() || 0;
@@ -2927,14 +2952,16 @@
         }
 
         dom.video.addEventListener('play', () => {
-            if (isWatchPartySyncHold() || (state.wpLocked && !state.wpDesiredPlaying)) {
+            if (isWatchPartySyncHold() || (state.wpMode && !state.wpDesiredPlaying)) {
                 dom.video.pause();
                 return;
             }
             dom.iconPlay.style.display = 'none';
             dom.iconPause.style.display = 'block';
             resetIdleTimer();
-            reportLeaderControl('play');
+            state.wpAutoplayBlocked = false;
+            if (state.wpNativeAction?.kind === 'play') state.wpNativeAction = null;
+            document.getElementById('wp-resume').hidden = true;
         });
 
         dom.video.addEventListener('pause', () => {
@@ -2942,11 +2969,12 @@
             dom.iconPause.style.display = 'none';
             resetIdleTimer();
             reportPlaybackProgress(true);
-            reportLeaderControl('pause');
+            if (state.wpNativeAction?.kind === 'pause') state.wpNativeAction = null;
         });
 
         dom.video.addEventListener('seeked', () => {
-            reportLeaderControl('seek');
+            if (state.wpNativeAction?.kind === 'seek') state.wpNativeAction = null;
+            if (state.wpMode && Math.abs(getEpisodeTime() - state.wpPendingTarget) < 0.1) state.wpPendingTarget = null;
         });
 
         function seekRelative(deltaSeconds) {
@@ -2956,7 +2984,7 @@
                 ? state.manifest.episodeDuration
                 : (Number.isFinite(dom.video.duration) ? dom.video.duration : 0);
             const target = Math.max(0, Math.min(dur ? dur - 0.5 : 99999, current + deltaSeconds));
-            seekTo(target);
+            seekTo(target, { userIntent: true });
         }
 
         function getBrowserBufferedEnd() {
@@ -3023,9 +3051,6 @@
         function seekTo(targetSeconds, options = {}) {
             const fromRemoteSync = Boolean(options && options.fromRemoteSync);
             if ((state.wpLocked || isWatchPartySyncHold()) && !fromRemoteSync) return;
-            if (fromRemoteSync) {
-                state.wpSuppressLeaderControlUntil = Date.now() + 1200;
-            }
             if (!Number.isFinite(targetSeconds) || targetSeconds < 0) targetSeconds = 0;
             const dur = (state.manifest?.episodeDuration && state.manifest.episodeDuration > 0)
                 ? state.manifest.episodeDuration
@@ -3033,6 +3058,7 @@
             if (dur > 0) {
                 targetSeconds = Math.max(0, Math.min(Math.max(0, dur - 0.5), targetSeconds));
             }
+            if (!fromRemoteSync && options.userIntent) reportLeaderControl('seek', targetSeconds);
             if (state.timeline) {
                 state.timeline.seek(targetSeconds);
                 updateSubtitleCue(targetSeconds);
@@ -3044,24 +3070,17 @@
                 return;
             }
 
-            const isContinuous = isContinuousStreamActive();
-            const origin = getActiveTimelineOffset();
-            const localTarget = targetSeconds - origin;
+            // A server-side hit does not guarantee a seekable local range.
+            // Request the authoritative window when this browser lacks it.
+            const localTarget = targetSeconds - getActiveTimelineOffset();
             let inBufferedRange = false;
             if (dom.video && state.currentStreamUrl && (state.hls || dom.video.currentSrc)) {
-                if (localTarget >= -0.5 && dom.video.buffered && dom.video.buffered.length > 0) {
-                    const clampedLocal = Math.max(0, localTarget);
-                    for (let i = 0; i < dom.video.buffered.length; i++) {
-                        if (clampedLocal >= dom.video.buffered.start(i) - 0.5 && clampedLocal <= dom.video.buffered.end(i) + 0.25) {
-                            inBufferedRange = true;
-                            break;
-                        }
+                const ranges = dom.video.buffered;
+                for (let i = 0; i < (ranges?.length || 0); i++) {
+                    if (localTarget >= ranges.start(i) && localTarget < ranges.end(i)) {
+                        inBufferedRange = true;
+                        break;
                     }
-                }
-                // In a room, a server cache hit can still be outside this
-                // browser's decoded timeline. Ask the Service for that window.
-                if (!state.wpMode && !inBufferedRange && localTarget >= -0.25 && Number.isFinite(dom.video.duration) && localTarget <= dom.video.duration - 0.5 && state.serverCachedEnd > origin && targetSeconds <= state.serverCachedEnd - 0.5) {
-                    inBufferedRange = true;
                 }
             }
             if (inBufferedRange) {
@@ -3081,10 +3100,11 @@
                 return;
             }
 
+            state.isolatedWindow = null;
             state.retiredWindowId = state.currentWindow?.id || '';
             state.seekPendingAck = true;
             state.isSeeking = true;
-            state.pendingSeekTarget = state.wpMode ? targetSeconds : Math.floor(targetSeconds);
+            state.pendingSeekTarget = targetSeconds;
             state.pendingPlaybackTarget = state.pendingSeekTarget;
             state.pendingStartPosition = null;
             state.currentWindow = null;
@@ -3168,7 +3188,7 @@
         });
 
         dom.timelineBox.addEventListener('pointerdown', (e) => {
-            if (e.button !== 0) return;
+            if (e.button !== 0 || state.wpLocked || isWatchPartySyncHold()) return;
             const { ratio, dur, seconds } = computeTimelineSeconds(e.clientX);
             if (!(dur > 0)) return;
             isDraggingTimeline = true;
@@ -3188,7 +3208,7 @@
         window.addEventListener('pointerup', () => {
             if (!isDraggingTimeline) return;
             isDraggingTimeline = false;
-            seekTo(dragTargetSeconds);
+            seekTo(dragTargetSeconds, { userIntent: true });
         });
 
         let lastReportedProgressSec = -1;
@@ -3543,6 +3563,15 @@
             return best;
         }
 
+        function preferredSubtitleTrack(tracks, primary, secondary, tried) {
+            for (const lang of new Set([primary, secondary, 'por'].filter(Boolean).map(canonicalSubLang))) {
+                const available = tracks.filter(track => canonicalSubLang(track.language) === lang && !tried?.has(track.id));
+                const best = selectBestSubtitleTrack(available);
+                if (best) return best;
+            }
+            return null;
+        }
+
         let subtitleRetryCooldowns = {};
         const translatedRequestOffsets = new Map();
 
@@ -3781,6 +3810,7 @@
 
         function requestSubtitleBlockWS(trackId, blockStart, { fast = false, atSeconds = null, immediate = false, prefetch = false } = {}) {
             if (!trackId || trackId === 'off' || !state.playbackTicket || state.subtitleTrackComplete) return false;
+            if (state.timeline && !state.timeline.subtitleClockReady()) return false;
             const trackKey = `${state.playbackTicket}:${trackId}`;
             const isUpgrading = state.pendingUpgradeSubtitleTrackId === trackId;
             if (state.loadedSubtitleTrackKey !== trackKey && !isUpgrading) return false;
@@ -3923,12 +3953,16 @@
         }
 
         async function handleWSSubtitleDataWithAutoTranslate(p) {
-            if (state.timeline && !state.timeline.acceptsSubtitle(p)) return;
+            if ((state.timeline || p?.timelineGeneration) && !state.timeline?.acceptsSubtitle(p)) return;
             const match = String(p?.trackId || '').match(/^translated-([^:]+):/i);
             if (!match) { handleWSSubtitleData(p); return; }
             if (p.trackId !== state.selectedSubtitleTrackId && p.trackId !== state.pendingUpgradeSubtitleTrackId) return;
             const requestedAt = translatedRequestOffsets.get(p.requestId);
             translatedRequestOffsets.delete(p.requestId);
+            if (p.translated === true) {
+                handleWSSubtitleData(p);
+                return;
+            }
             const start = Math.floor(Math.max(0, Number.isFinite(requestedAt) ? requestedAt : getSubtitleTargetTime()) / 30) * 30;
             const sourceOffset = p.complete ? 0 : Math.max(0, Number(p.offset) || 0);
             const span = Math.min(30, Math.max(0, (p.partial && Number.isFinite(Number(p.coverageEnd)) ? Number(p.coverageEnd) : sourceOffset + (p.complete ? 86400 : 60)) - start));
@@ -3948,6 +3982,7 @@
                     return;
                 }
             } catch (err) { console.warn('[PlayerPro] Tradução de legenda indisponível:', err); }
+            if (p.timelineGeneration && !state.timeline?.acceptsSubtitle(p)) return;
             if (p.trackId === state.selectedSubtitleTrackId) {
                 handleWSSubtitleError({ trackId: p.trackId, blockStart: payload.blockStart, status: 504, reason: 'translation_unavailable' });
             }
@@ -4059,6 +4094,14 @@
             isFetchingSubtitle = false;
 
             const status = Number(p.status || 0);
+            if (status === 409 && p.reason === 'subtitle_alignment_pending') {
+                setTimeout(() => {
+                    if (state.selectedSubtitleTrackId === p.trackId && state.timeline?.acceptsSubtitle(p)) {
+                        ensureSubtitlesForTime(getSubtitleTargetTime(), { fast: true, immediate: true });
+                    }
+                }, 500);
+                return;
+            }
             console.warn(`[PlayerPro WS] Faixa de legenda indisponível (${status} ${p.reason || ''}):`, p.trackId);
 
             if (status === 404 || status === 502 || status === 504) {
@@ -4069,7 +4112,9 @@
                     const wantedLang = canonicalSubLang(state.subtitleTargetLang || 'por');
                     const candidates = state.manifest.subtitleTracks.filter(t => !tried.has(t.id));
                     const sameLangAlt = selectBestSubtitleTrack(candidates.filter(t => canonicalSubLang(t.language) === wantedLang));
-                    const alt = sameLangAlt;
+                    const secondary = loadAccountPlayerPrefs().secondarySubLang;
+                    const alt = sameLangAlt || (!state.userPickedSubtitle && secondary
+                        ? selectBestSubtitleTrack(candidates.filter(track => canonicalSubLang(track.language) === canonicalSubLang(secondary))) : null);
                     if (alt) {
                         state.subtitleFallbackCount = (state.subtitleFallbackCount || 0) + 1;
                         tried.add(alt.id);
@@ -4100,6 +4145,7 @@
             state.subtitleBlockFailures[failKey] = failCount;
             if (failCount >= 2) {
                 state.subtitleGateBypassKey = failKey;
+                releaseStartupGateIfReady('subtitle_unavailable');
             }
             const retryDelayMs = Math.min(10000, 2000 * Math.pow(2, Math.min(failCount - 1, 2)));
             subtitleRetryCooldowns[`${trackKey}:fast:${atAligned}:${blockStart}`] = Date.now() + retryDelayMs;
@@ -4210,7 +4256,7 @@
 
             console.info('[PlayerPro WS] Solicitando faixa de legenda rápida:', resolvedTrackId, 'start:', initialBlock, 'Idioma:', targetLang);
             const sentFast = requestSubtitleBlockWS(resolvedTrackId, initialBlock, { fast: !String(resolvedTrackId).startsWith('translated-'), atSeconds: targetNow, immediate: true });
-            if (sentFast && !keepExistingCues && !String(resolvedTrackId).startsWith('translated-')) {
+            if (sentFast && !force && !state.userPickedSubtitle && !keepExistingCues && !String(resolvedTrackId).startsWith('translated-')) {
                 const translated = (state.manifest?.subtitleTracks || []).find(t =>
                     String(t.id || '').startsWith('translated-') && canonicalSubLang(t.language) === canonicalSubLang(targetLang)
                 );
@@ -4397,7 +4443,7 @@
             const showNext = hasNextEp && (showEd || nearEnd);
 
             const isActivelyPlaying = Boolean(state.playbackTicket && state.currentStreamUrl && dom.video && !dom.video.paused && dom.video.readyState >= 2 && duration > 60);
-            const allowAutoSkip = isActivelyPlaying && !state.wpLocked && !isWatchPartySyncHold() && state.wpMode !== 'live_launch';
+            const allowAutoSkip = isActivelyPlaying && !state.wpMode && !state.wpLocked && !isWatchPartySyncHold();
 
             if (allowAutoSkip && showOp && !op.sceneActive && prefs.autoSkipOp && autoSkippedOpEp !== state.episode) {
                 autoSkippedOpEp = state.episode;
@@ -4427,11 +4473,11 @@
 
             if (showOp) {
                 btnOp.innerText = op.sceneActive ? 'Pular OP (Cena na Tela) ⏭' : 'Pular Abertura ⏭';
-                btnOp.onclick = () => { seekTo(op.end); };
+                btnOp.onclick = () => { seekTo(op.end, { userIntent: true }); };
             }
             if (showEd) {
                 btnEd.innerText = ed.sceneActive ? 'Pular Créditos (Cena na Tela) ⏭' : 'Pular Encerramento ⏭';
-                btnEd.onclick = () => { seekTo(ed.end); };
+                btnEd.onclick = () => { seekTo(ed.end, { userIntent: true }); };
             }
             if (showNext) {
                 btnNext.innerText = `Próximo Ep. (${state.episode + 1}) ▶`;
@@ -4797,16 +4843,35 @@
                 state.presentedHeight = height;
                 renderPresentedQuality();
             }
+            if (state.wpMode) {
+                state.wpFrame = { local: Number(metadata?.mediaTime ?? dom.video.currentTime), generation: state.wpSeekGeneration };
+            }
             state.timeline?.presented(height, metadata?.mediaTime);
+        }
+        for (const name of ['seeking', 'emptied']) {
+            dom.video.addEventListener(name, () => {
+                state.wpSeekGeneration++;
+                state.wpFrame = null;
+            });
         }
         if (typeof dom.video.requestVideoFrameCallback === 'function') {
             const nextPresentedFrame = (_, metadata) => {
-                if (!dom.video.seeking && dom.video.readyState >= 2) observePresentedFrame(metadata);
+                // Chromium may present the only frame of a paused seek before
+                // delivering seeked. Store it with this seek's generation. The
+                // readiness check still waits for seeking=false and current data.
+                if (state.wpMode || (!dom.video.seeking && dom.video.readyState >= 2)) observePresentedFrame(metadata);
                 dom.video.requestVideoFrameCallback(nextPresentedFrame);
             };
             dom.video.requestVideoFrameCallback(nextPresentedFrame);
         } else {
-            dom.video.addEventListener('playing', () => observePresentedFrame());
+            for (const name of ['loadeddata', 'playing', 'seeked', 'timeupdate']) {
+                dom.video.addEventListener(name, () => {
+                    const generation = state.wpSeekGeneration;
+                    requestAnimationFrame(() => {
+                        if (generation === state.wpSeekGeneration && !dom.video.seeking && dom.video.readyState >= 2) observePresentedFrame();
+                    });
+                });
+            }
             dom.video.addEventListener('resize', () => {
                 if (!dom.video.paused && dom.video.readyState >= 2) observePresentedFrame();
             });
@@ -4830,7 +4895,7 @@
                     option.type = 'button';
                     option.className = 'popover-item' + (selected ? ' active' : '');
                     option.setAttribute('aria-pressed', String(selected));
-                    option.textContent = [langLabel(entry.language), entry.commentary === '1' ? t('audioCommentary') : '',
+                    option.textContent = [langLabel(entry.language), entry.title, entry.commentary === '1' ? t('audioCommentary') : '',
                         entry.channels + ' ch', entry.codec, selected ? '✓' : ''].filter(Boolean).join(' · ');
                     option.addEventListener('click', () => {
                         closeAllPopovers();
@@ -5317,23 +5382,36 @@
         }
 
         function nudgeActiveHlsPlaylistRefresh() {
-            if (!state.hls || state.isSeeking) return;
+            const hls = state.hls;
+            if (!hls || state.isSeeking) return;
             const now = Date.now();
-            if (now - (state.lastHlsRefreshAt || 0) < 300) return;
+            const remaining = 300 - (now - (state.lastHlsRefreshAt || 0));
+            if (remaining > 0) {
+                if (!state.hlsRefreshTimer) {
+                    state.hlsRefreshTimer = setTimeout(() => {
+                        state.hlsRefreshTimer = null;
+                        if (hls === state.hls) nudgeActiveHlsPlaylistRefresh();
+                    }, remaining);
+                }
+                return;
+            }
+            const origin = Number(state.attachedTimelineStart) || 0;
+            const knownEnd = Number(state.serverCachedEnd) - origin;
+            const refresh = (controller, details) => {
+                if (details?.live === false || typeof controller?.loadPlaylist !== 'function') return;
+                // hls.js 1.7 schedules live polls one target duration apart. A
+                // window_ready for this master can confirm new media earlier.
+                if (details?.live && knownEnd > details.edge + 0.1 && Number.isFinite(details.requestScheduled)) {
+                    details.requestScheduled = 0;
+                }
+                controller.loadPlaylist();
+            };
+            state.lastHlsRefreshAt = now;
             try {
-                const levels = state.hls.levels;
-                const lvlIdx = state.hls.loadLevel >= 0 ? state.hls.loadLevel : state.hls.currentLevel;
-                const details = Array.isArray(levels) && lvlIdx >= 0 ? levels[lvlIdx]?.details : null;
-                if (details && details.live === false) {
-                    return;
-                }
-                state.lastHlsRefreshAt = now;
-                if (state.hls.levelController && typeof state.hls.levelController.loadPlaylist === 'function') {
-                    state.hls.levelController.loadPlaylist();
-                }
-                if (Array.isArray(state.hls.audioTracks) && state.hls.audioTracks.length > 0 &&
-                    state.hls.audioTrackController && typeof state.hls.audioTrackController.loadPlaylist === 'function') {
-                    state.hls.audioTrackController.loadPlaylist();
+                const level = hls.loadLevel >= 0 ? hls.loadLevel : hls.currentLevel;
+                refresh(hls.levelController, hls.levels?.[level]?.details);
+                if (hls.audioTracks?.length) {
+                    refresh(hls.audioTrackController, hls.audioTracks[hls.audioTrack]?.details);
                 }
             } catch (e) {}
         }
@@ -5377,9 +5455,10 @@
                 let source = null, url = '', opened = null;
                 let seq = 0, wanted = 0, edit = '', audioId = '';
                 let revision = 0, applied = 0, disposed = false, ready = false, recovering = false;
-                let bytes = 0, received = 0, appended = 0, appendUs = 0, smooth = '';
+                let bytes = 0, received = 0, appended = 0, appendUs = 0, smooth = '', playingSinceSeek = false;
                 let height = 0, driftUs = 0, lastStatsAt = 0, lastFeedback = 0, timeout = 0;
                 let previous = null, quota = false, rebuffer = false;
+                let appendedAtStart = 0, disconnectedAt = null, reconnecting = false;
                 const tracks = new Map(), pending = new Map(), callbacksToRemove = new Set();
                 const valid = epoch => !disposed && seq === epoch;
                 const clock = () => ready ? Math.max(0, video.currentTime || 0) : wanted;
@@ -5394,6 +5473,13 @@
                     target.addEventListener(name, fn);
                     callbacksToRemove.add(() => target.removeEventListener(name, fn));
                 }
+                function discardPending() {
+                    // An old lane can still own an updateend promise. Drop all
+                    // queued binary views without waiting for its completion.
+                    for (const item of pending.values()) item.init = item.media = null;
+                    pending.clear();
+                    bytes = 0;
+                }
                 function dispose() {
                     if (disposed) return;
                     disposed = true;
@@ -5404,7 +5490,7 @@
                         try { if (source?.readyState === 'open' && buffer.updating) buffer.abort(); } catch {}
                     }
                     tracks.clear();
-                    pending.clear();
+                    discardPending();
                     if (url && video.src === url) {
                         video.removeAttribute('src');
                         video.load();
@@ -5414,14 +5500,25 @@
                 function fallback(reason, local = true) {
                     if (disposed) return;
                     const at = clock();
+                    const playing = ready ? !video.paused : null;
                     if (local) send('timeline_fallback', { reason, positionUs: us(at) });
                     dispose();
-                    callbacks.fallback(at, reason);
+                    callbacks.fallback(at, reason, playing);
+                }
+                function renewTimelineSession() {
+                    if (disposed) return false;
+                    const at = clock();
+                    const playing = ready ? !video.paused : null;
+                    dispose();
+                    callbacks.renew(at, playing);
+                    return false;
                 }
                 function deadline(epoch) {
                     clearTimeout(timeout);
                     timeout = setTimeout(() => {
-                        if (valid(epoch)) fallback('timeout');
+                        if (!valid(epoch)) return;
+                        if (reconnecting && !revision) renewTimelineSession();
+                        else fallback('timeout');
                     }, 18000);
                 }
                 function feedback(extra = {}) {
@@ -5442,7 +5539,7 @@
                         rev: String(applied), positionUs: us(at), bufferUs: us(Math.min(120, bufferedAt(video.buffered, at))),
                         paused: video.paused ? '1' : '0', presented: height ? '1' : '0', height: String(height),
                         frames: String(frames), dropped: String(dropped), driftUs: String(driftUs), smooth,
-                        receivedBytes: String(received), appendedBytes: String(appended), appended: appended ? '1' : '0',
+                        receivedBytes: String(received), appendedBytes: String(appended), appended: appended > appendedAtStart ? '1' : '0',
                         appendUs: String(appendUs), quota: quota ? '1' : '0', rebuffer: rebuffer ? '1' : '0', ...extra
                     });
                     lastFeedback = now;
@@ -5450,7 +5547,8 @@
                     quota = rebuffer = false;
                 }
                 function presented(actualHeight, mediaTime) {
-                    if (!ready || disposed) return;
+                    if (!ready || disposed || video.seeking || !Number.isSafeInteger(actualHeight) || actualHeight < 1 ||
+                        (Number.isFinite(mediaTime) && Math.abs(mediaTime - video.currentTime) > 0.25)) return;
                     const changed = height !== actualHeight;
                     height = actualHeight;
                     if (Number.isFinite(mediaTime)) driftUs = Math.round(Math.abs(mediaTime - video.currentTime) * 1e6);
@@ -5459,6 +5557,8 @@
                 function seekWithin(at) {
                     if (!ready || disposed || bufferedAt(video.buffered, at) <= 0) return false;
                     if ([...tracks.values()].some(lane => !bufferedAt(lane.buffer.buffered, at))) return false;
+                    playingSinceSeek = false;
+                    height = 0;
                     video.currentTime = at;
                     feedback();
                     return true;
@@ -5467,10 +5567,16 @@
                     if (disposed || !Number.isFinite(at) || at < 0 || at * 1e6 > maxUs) return false;
                     seq++;
                     const epoch = seq;
-                    revision = applied = bytes = height = 0;
+                    revision = applied = height = 0;
+                    appendedAtStart = appended;
+                    smooth = '';
+                    appendUs = driftUs = 0;
+                    previous = null;
+                    quota = rebuffer = false;
+                    playingSinceSeek = false;
                     ready = false;
                     wanted = at;
-                    pending.clear();
+                    discardPending();
                     for (const lane of tracks.values()) {
                         lane.next = null;
                         lane.init = '';
@@ -5480,10 +5586,10 @@
                     deadline(epoch);
                     return send(action, { positionUs: us(at), audioId: selected });
                 }
-                function resync() {
+                function resync(replacement = audioId) {
                     if (recovering) { fallback('resync'); return; }
                     recovering = true;
-                    begin(clock(), 'timeline_resync');
+                    begin(clock(), 'timeline_resync', replacement);
                 }
                 function complete(rev, epoch) {
                     if (!valid(epoch) || !pending.has(rev)) return;
@@ -5516,7 +5622,7 @@
                     } catch (err) {
                         if (err.name !== 'QuotaExceededError') throw err;
                         quota = true;
-                        const safe = Math.min(wanted || video.currentTime, video.currentTime) - 8;
+                        const safe = (ready ? video.currentTime : Math.min(wanted, video.currentTime)) - 8;
                         if (!valid(epoch) || safe <= 0 || !buffer.buffered.length || buffer.buffered.start(0) >= safe) throw new Error('quota');
                         await operation(buffer, () => buffer.remove(0, safe));
                         if (!valid(epoch)) return;
@@ -5539,14 +5645,25 @@
                         }
                     } catch {}
                 }
-                function playable(epoch) {
+                function playable(epoch, ended = false) {
                     if (!valid(epoch) || ready || !tracks.size || !source) return;
-                    if ([...tracks.values()].some(lane => !lane.buffer || !lane.accepted || !bufferedAt(lane.buffer.buffered, wanted))) return;
-                    if (Math.abs(video.currentTime - wanted) > 0.001) video.currentTime = wanted;
+                    let at = wanted;
+                    for (const lane of tracks.values()) {
+                        if (!lane.buffer || !lane.accepted || !lane.buffer.buffered.length) return;
+                        // Edit lists and track timescales can place the first
+                        // shared sample a fraction of a millisecond past zero.
+                        if (!wanted) at = Math.max(at, lane.buffer.buffered.start(0));
+                    }
+                    if (at - wanted > 0.001) return;
+                    // A seek near the end of a GOP can leave just one frame.
+                    // Wait for joint coverage before resuming, except at EOF.
+                    const ahead = Math.min(...[...tracks.values()].map(lane => bufferedAt(lane.buffer.buffered, at)));
+                    if (!ahead || (!ended && ahead < Math.min(0.65, source.duration - at))) return;
+                    if (at !== wanted || Math.abs(video.currentTime - at) > 0.001) video.currentTime = at;
                     ready = true;
-                    recovering = false;
+                    recovering = reconnecting = false;
                     clearTimeout(timeout);
-                    callbacks.ready(wanted);
+                    callbacks.ready(at);
                 }
                 async function openTracks(base, epoch) {
                     if (!source) {
@@ -5670,7 +5787,10 @@
                 function onDelta(event, data) {
                     if (!relevant(data)) return;
                     if (event === 'timeline_fallback') { fallback(data.reason || 'no_media', false); return; }
-                    if (event === 'timeline_resync') { resync(); return; }
+                    if (event === 'timeline_resync') {
+                        resync(/^a-[a-f0-9]{32}$/.test(data.audioId) ? data.audioId : audioId);
+                        return;
+                    }
                     const epoch = seq;
                     try {
                         const rev = scalar(data.rev, 1);
@@ -5683,9 +5803,11 @@
                         if (rev === 1) { acceptBase(data, epoch); return; }
                         if (data.audioTracks || data.sources) callbacks.inventory(data);
                         if (data.ended === '1') {
+                            if ([...pending.values()].some(p => p.entry && !p.submitted)) { resync(); return; }
                             Promise.all([...tracks.values()].map(lane => lane.tail)).then(() => {
                                 if (!valid(epoch)) return;
                                 if (source.readyState === 'open') source.endOfStream();
+                                playable(epoch, true);
                                 complete(rev, epoch);
                             }).catch(() => { if (valid(epoch)) fallback('append'); });
                             return;
@@ -5739,21 +5861,40 @@
                 }
                 on(video, 'error', () => fallback('decoder'));
                 on(video, 'waiting', () => {
-                    if (ready && !video.paused && !video.seeking) { rebuffer = true; feedback({ stalled: '1' }); }
+                    if (playingSinceSeek && ready && height && !video.paused && !video.seeking) {
+                        rebuffer = true;
+                        feedback({ stalled: '1' });
+                    }
+                    playingSinceSeek = false;
                 });
-                on(video, 'pause', () => feedback());
-                on(video, 'playing', () => feedback());
+                on(video, 'pause', () => { playingSinceSeek = false; feedback(); });
+                on(video, 'playing', () => { playingSinceSeek = true; feedback(); });
                 on(video, 'timeupdate', () => {
                     if (ready && performance.now() - lastFeedback >= 500) feedback();
                 });
                 return {
                     begin, onDelta, onMedia, seekWithin, feedback, presented, dispose, identity, clock,
                     bufferedAt: at => bufferedAt(video.buffered, at),
+                    jointAhead: at => {
+                        if (!ready || disposed || !tracks.has('video') || !tracks.has('audio')) return 0;
+                        try {
+                            return Math.min(...['video', 'audio'].map(k => bufferedAt(tracks.get(k).buffer.buffered, at)));
+                        } catch { return 0; }
+                    },
+                    subtitleClockReady: () => !disposed && ready && Boolean(edit),
                     acceptsSubtitle: p => p?.timelineGeneration === generation && p.seekSeq === String(seq) && p.editId === edit,
                     seek: at => seekWithin(at) || begin(at, 'timeline_seek'),
                     selectAudio: id => begin(clock(), 'timeline_seek', id),
-                    reconnect: () => begin(clock()),
-                    disconnected: () => clearTimeout(timeout)
+                    reconnect: () => {
+                        if (disconnectedAt !== null && performance.now() - disconnectedAt >= 8000) return renewTimelineSession();
+                        disconnectedAt = null;
+                        reconnecting = true;
+                        return begin(clock());
+                    },
+                    disconnected: () => {
+                        clearTimeout(timeout);
+                        disconnectedAt ??= performance.now();
+                    }
                 };
             }
             return { offer, create, bufferedAt };
@@ -5764,14 +5905,19 @@
             state.timeline = null;
             state.timelineAudio.clear();
             state.timelineAudioId = '';
-            if (prepared.timelineMode !== 'timeline-v1' || !prepared.timelineGeneration) return;
+            state.timelineFallbackPending = false;
+            if (prepared.timelineMode !== 'timeline-v1' || !prepared.timelineGeneration) {
+                state.timelineFallbackPending = state.isSeeking && Number.isFinite(state.pendingSeekTarget);
+                return;
+            }
             if (state.hls) { state.hls.destroy(); state.hls = null; }
             state.hasResumed = true;
             state.currentWindow = null;
             state.episodeOffset = state.timelineStart = state.attachedTimelineStart = state.serverCachedEnd = 0;
             state.presentedHeight = 0;
             renderPresentedQuality();
-            let resume = !dom.video.paused;
+            let resume = state.wasPlayingBeforeSwitch || !dom.video.paused;
+            state.wasPlayingBeforeSwitch = false;
             const adapter = EpisodeTimeline.create(dom.video, prepared.timelineGeneration, {
                 send: message => wsSend({ ...message, playbackTicket: state.playbackTicket }),
                 attached: url => { state.currentStreamUrl = url; },
@@ -5796,7 +5942,6 @@
                     state.pendingPlaybackTarget = state.pendingStartPosition = null;
                     state.inFlightSubtitleRequests?.clear();
                     translatedRequestOffsets.clear();
-                    state.wpSuppressLeaderControlUntil = Date.now() + 1200;
                     if (!dom.video.paused) dom.video.pause();
                     if (dom.seekSpinner && state.initialPlaybackStarted) dom.seekSpinner.style.display = 'flex';
                     dom.timeCurrent.innerText = formatTime(at);
@@ -5813,9 +5958,22 @@
                     updateSubtitleCue(at);
                     ensureSubtitlesForTime(at, { fast: true, immediate: true });
                     if (!state.initialPlaybackStarted) releaseStartupGateIfReady('video_ready');
-                    else if ((resume || state.wpDesiredPlaying) && !isWatchPartySyncHold() && !playbackGateHold.active) dom.video.play().catch(() => {});
+                    else if (state.wpMode) ensureWatchPartyAutoplay();
+                    else if (resume && !playbackGateHold.active) dom.video.play().catch(() => {});
                 },
-                fallback: (at, reason) => {
+                renew: (at, playing) => {
+                    if (state.timeline !== adapter) return;
+                    state.timeline = null;
+                    state.playbackTicket = state.serviceSessionId = state.currentStreamUrl = '';
+                    state.playbackGeneration = 0;
+                    state.pendingWsSeek = null;
+                    state.initialResumeTime = state.pendingSeekTarget = at;
+                    state.isSeeking = true;
+                    state.wasPlayingBeforeSwitch = playing ?? resume;
+                    state.inFlightSubtitleRequests?.clear();
+                    void initPlayer();
+                },
+                fallback: (at, reason, playing) => {
                     if (state.timeline !== adapter) return;
                     state.timeline = null;
                     state.timelineAudio.clear();
@@ -5825,21 +5983,64 @@
                     state.isSeeking = true;
                     state.seekPendingAck = false;
                     state.hasResumed = true;
-                    state.wasPlayingBeforeSwitch = resume;
+                    state.wasPlayingBeforeSwitch = playing ?? resume;
                     state.inFlightSubtitleRequests?.clear();
                     renderAudioMenu();
                     if (state.manifest?.qualities?.length) void syncStreamSelection(true);
-                    else { state.isSeeking = false; wsSend({ action: 'get_manifest' }); }
+                    else { state.timelineFallbackPending = true; wsSend({ action: 'get_manifest' }); }
                 }
             });
             state.timeline = adapter;
             adapter.begin(Math.max(0, Number(state.initialResumeTime) || 0));
         }
 
+        // Some legacy Services can change from split audio to muxed audio
+        // midway through an EVENT. Keep only authenticated, exact VOD windows
+        // of the current timeline for recovery if the audio playlist fails.
+        function rememberWindowPlaylist(win) {
+            if (win.reusedTimeline || win.status !== 'ready' || !state.playbackTicket ||
+                !/^window-\d+-\d+$/.test(win.windowId) ||
+                win.playlistUrl !== `/hls/${win.windowId}-video/master.m3u8` ||
+                !/^\/hls\/window-\d+-\d+-video\/continuous-master\.m3u8$/.test(win.continuousPlaylistUrl) ||
+                !Number.isFinite(win.start) || !Number.isFinite(win.cachedEnd) || win.start < 0 ||
+                win.cachedEnd <= win.start || win.cachedEnd > 86500) return;
+            if (state.legacyWindowTicket !== state.playbackTicket) {
+                state.legacyWindowTicket = state.playbackTicket;
+                state.legacyWindows = [];
+            }
+            state.legacyWindows = state.legacyWindows.filter(row => row.windowId !== win.windowId).slice(-11);
+            state.legacyWindows.push(win);
+        }
+
+        function recoverWindowAudio(next = false) {
+            const current = state.currentWindow;
+            if (state.timeline || state.isCustomMedia || state.isSeeking || state.switchingMedia ||
+                state.legacyWindowTicket !== state.playbackTicket || !current?.continuousPlaylistUrl ||
+                (next ? state.isolatedWindow !== current : state.isolatedWindow === current)) return false;
+            const at = getEpisodeTime();
+            if (!Number.isFinite(at) || (!next && dom.video.paused)) return false;
+            const options = (state.legacyWindows || []).filter(row =>
+                row.continuousPlaylistUrl === current.continuousPlaylistUrl &&
+                row.quality === state.selectedQuality && row.cachedEnd > at &&
+                row.start <= at + 0.15 && (!next || row.start > current.start))
+                .sort((a, b) => b.start - a.start);
+            const win = options[0];
+            if (!win) return false;
+            const position = Math.max(at, win.start);
+            state.currentWindow = state.isolatedWindow = win;
+            state.timelineStart = state.attachedTimelineStart = state.episodeOffset = win.start;
+            state.hasAnchoredOffset = false;
+            const url = `${SERVICE_HTTP_ORIGIN}${win.playlistUrl}?playbackTicket=${encodeURIComponent(state.playbackTicket)}`;
+            playStream(url, win.quality, { startPosition: position - win.start, desiredTarget: position });
+            return true;
+        }
+
         function attachWindowStream(win, cachedEnd) {
             if (state.timeline) return false;
             const targetPlaylist = win?.continuousPlaylistUrl || win?.playlistUrl;
             if (!targetPlaylist || !state.playbackTicket) return false;
+            state.isolatedWindow = null;
+            state.timelineFallbackPending = false;
             const timelineOrigin = Number.isFinite(Number(win?.timelineStart)) ? Number(win.timelineStart) : (Number(win?.start) || 0);
             // Um hls.js novo começa o relógio local no primeiro segmento ainda retido da playlist.
             const attachOrigin = Number.isFinite(Number(win?.minRetainedStart)) && Number(win.minRetainedStart) >= timelineOrigin
@@ -5893,9 +6094,9 @@
         }
 
         // A fragment can load successfully just before an append fails.
-        // Clear the retry budget only once the room has actually advanced.
+        // Reset retries only after playback has actually advanced.
         function resetHlsRecoveryAfterProgress() {
-            if (state.wpMode && state.hlsRecoveryAttempts > 0) {
+            if (state.hlsRecoveryAttempts > 0) {
                 if (dom.video.seeking || dom.video.readyState < 2 ||
                     Math.abs((dom.video.currentTime || 0) - state.wpRecoveryPosition) < 2) return;
             }
@@ -5925,6 +6126,9 @@
                 return;
             }
             state.currentStreamUrl = streamUrl;
+            clearTimeout(state.hlsRefreshTimer);
+            state.hlsRefreshTimer = null;
+            state.lastHlsRefreshAt = 0;
             state.isSeeking = false;
             state.pendingSeekTarget = null;
             state.hlsRecoveryAttempts = 0;
@@ -6071,7 +6275,16 @@
                 };
                 const hls = new window.Hls(hlsConfig);
                 state.hls = hls;
+                state.wpBuffers = null;
+                hls.on(window.Hls.Events.BUFFER_CREATED, (_, { tracks }) => {
+                    if (state.hls === hls) state.wpBuffers = tracks;
+                });
 
+                hls.on(window.Hls.Events.LEVEL_UPDATED, (_, { details }) => {
+                    if (state.hls !== hls || !details?.live) return;
+                    const edge = details.edge + (Number(state.attachedTimelineStart) || 0);
+                    if (Number(state.serverCachedEnd) > edge + 0.1) nudgeActiveHlsPlaylistRefresh();
+                });
                 hls.on(window.Hls.Events.AUDIO_TRACKS_UPDATED, () => {
                     if (state.selectedAudio && Array.isArray(hls.audioTracks)) {
                         const idx = hls.audioTracks.findIndex(t => t.lang === state.selectedAudio);
@@ -6116,8 +6329,12 @@
                     }
                 });
 
+                let audioPlaylistFailures = 0;
+                hls.on(window.Hls.Events.AUDIO_TRACK_LOADED, () => { audioPlaylistFailures = 0; });
                 hls.on(window.Hls.Events.ERROR, (event, data) => {
                     if (!data || state.hls !== hls) return;
+                    if (data.details === window.Hls.ErrorDetails.AUDIO_TRACK_LOAD_ERROR &&
+                        ++audioPlaylistFailures >= 2 && recoverWindowAudio()) return;
                     if (!data.fatal) {
                         if (
                             data.details === window.Hls.ErrorDetails.BUFFER_STALLED_ERROR ||
@@ -6143,7 +6360,7 @@
                         }
                         return;
                     }
-                    if (state.wpMode) state.wpRecoveryPosition = dom.video.currentTime || 0;
+                    state.wpRecoveryPosition = dom.video.currentTime || 0;
                     state.hlsRecoveryAttempts++;
                     const attempt = state.hlsRecoveryAttempts;
                     console.warn('[PlayerPro HLS] Erro fatal recuperável:', data.type, data.details, 'tentativa:', attempt);
@@ -6166,7 +6383,14 @@
                             hls.startLoad(resumeAt);
                         }, backoffMs);
                     } else if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR) {
-                        hls.recoverMediaError();
+                        const failedAt = dom.video.currentTime || 0;
+                        const retry = () => {
+                            if (state.hls !== hls || state.hlsRecoveryAttempts !== attempt) return;
+                            if (dom.video.error) hls.recoverMediaError();
+                            else if (Math.abs(dom.video.currentTime - failedAt) < 0.1) hls.startLoad(failedAt);
+                        };
+                        if (attempt === 1 && dom.video.error) retry();
+                        else setTimeout(retry, Math.min(3000, 500 * attempt));
                     }
                 });
 
@@ -6203,7 +6427,7 @@
             if (state.selectedSubtitleTrackId !== 'off' && state.playbackTicket && Array.isArray(state.subtitleTracks) && state.subtitleTracks.length > 0) {
                 if (!state.selectedSubtitleTrackId) {
                     const preferred = canonicalSubLang(state.subtitleTargetLang || loadAccountPlayerPrefs().subtitleLang || 'por');
-                    const best = selectBestSubtitleTrack(state.subtitleTracks.filter(t => canonicalSubLang(t.language) === preferred));
+                    const best = preferredSubtitleTrack(state.subtitleTracks, preferred, loadAccountPlayerPrefs().secondarySubLang);
                     if (best) {
                         state.selectedSubtitleTrackId = best.id;
                         fetchSubtitleTrack(best.id, false);
@@ -6364,8 +6588,7 @@
                     'por'
                 ].filter(Boolean);
                 const prefLang = prefLangs[0] || 'por';
-                const prefTracks = state.subtitleTracks.filter(t => canonicalSubLang(t.language) === prefLang);
-                const bestPorTrack = prefTracks.length > 0 ? selectBestSubtitleTrack(prefTracks) : null;
+                const bestPorTrack = preferredSubtitleTrack(state.subtitleTracks, accountPrefs.subtitleLang, accountPrefs.secondarySubLang);
                 const currentTrack = state.subtitleTracks.find(t => t.id === state.selectedSubtitleTrackId);
                 const currentIsTranslated = String(state.selectedSubtitleTrackId || '').startsWith('translated-');
                 const currentIsPt = Boolean(currentTrack && canonicalSubLang(currentTrack.language) === prefLang);
@@ -6435,7 +6658,12 @@
                 peers
             });
 
+            if (!state.selectedSubtitleTrackId && state.discoveryComplete) releaseStartupGateIfReady('no_preferred_subtitle');
             if (state.timeline || !state.selectedQuality || !qualities.includes(state.selectedQuality)) return;
+            if (state.timelineFallbackPending) {
+                state.timelineFallbackPending = false;
+                forceRequest = true;
+            }
 
             // Se houver seek em voo (e não foi forçado pelo usuário) ou o vídeo já estiver reproduzindo sem erros, não interrompe
             if (!forceRequest && (state.isSeeking || (state.currentStreamUrl && dom.video && !dom.video.error))) {
@@ -6662,8 +6890,8 @@
                         console.info('[PlayerPro WS] Conectado ao daemon local em tempo real');
                         dom.badgeStatus.innerText = '● CONECTADO EM TEMPO REAL (WS)';
                         dom.badgeStatus.className = 'badge-status mono';
+                        if (state.playbackTicket && state.timeline) state.timeline.reconnect();
                         if (state.playbackTicket) {
-                            if (state.timeline) state.timeline.reconnect();
                             wsSend({ action: 'get_manifest' });
                             if (state.pendingWsSeek && wsSend(state.pendingWsSeek)) {
                                 state.pendingWsSeek = null;
@@ -6831,7 +7059,7 @@
                                     renderAudioMenu();
                                     renderSubMenu();
                                 }
-                                if (p.discoveryComplete && (Number(p.subtitleTrackCount || 0) === 0 || state.subtitleTracks.length === 0)) {
+                                if (p.discoveryComplete && (!state.selectedSubtitleTrackId || Number(p.subtitleTrackCount || 0) === 0 || state.subtitleTracks.length === 0)) {
                                     releaseStartupGateIfReady('no_subtitles');
                                 }
 
@@ -6899,6 +7127,13 @@
                             } else if (msg.event === 'window_ready') {
                                 if (!state.playbackTicket) return;
                                 const p = payload;
+                                rememberWindowPlaylist(p);
+                                if (state.isolatedWindow && state.currentWindow === state.isolatedWindow &&
+                                    !state.isSeeking && !state.switchingMedia &&
+                                    p.continuousPlaylistUrl === state.isolatedWindow.continuousPlaylistUrl) {
+                                    if (dom.video.ended) recoverWindowAudio(true);
+                                    return;
+                                }
                                 state.seekPendingAck = false;
                                 const readyPlaylist = p.continuousPlaylistUrl || p.playlistUrl;
                                 const isNewTimeline = Boolean(readyPlaylist && state.currentStreamUrl && !state.currentStreamUrl.includes(readyPlaylist));
@@ -6944,6 +7179,8 @@
                                 if (typeof evaluatePlaybackProgressGate === 'function') evaluatePlaybackProgressGate();
                             } else if (msg.event === 'subtitle_pending') {
                                 if (!state.playbackTicket) return;
+                                if ((state.timeline || payload?.timelineGeneration) && !state.timeline?.acceptsSubtitle(payload)) return;
+                                if (payload?.trackId !== state.selectedSubtitleTrackId && payload?.trackId !== state.pendingUpgradeSubtitleTrackId) return;
                                 if (payload?.prefetch) return;
                                 const nowEpTime = getEpisodeTime();
                                 const pendingAt = Number.isFinite(payload?.offset)
@@ -6959,9 +7196,12 @@
                                 updateStartupStagesUI({ subtitleProgress: Math.max(state.subtitleProgress || 0, 75) });
                             } else if (msg.event === 'subtitle_error') {
                                 if (!state.playbackTicket) return;
+                                if ((state.timeline || payload?.timelineGeneration) && !state.timeline?.acceptsSubtitle(payload)) return;
+                                if (payload?.trackId !== state.selectedSubtitleTrackId && payload?.trackId !== state.pendingUpgradeSubtitleTrackId) return;
                                 state.loadingSubtitleId = '';
                                 if (!state.switchingMedia) setMediaSwitchLoading(false);
                                 renderSubMenu();
+                                translatedRequestOffsets.delete(payload.requestId);
                                 handleWSSubtitleError(payload);
                             } else if (msg.event === 'subtitle_ready') {
                                 if (!state.playbackTicket) return;
@@ -7252,6 +7492,7 @@
                 ...EpisodeTimeline.offer(params.get('timeline') === '1'),
                 resumePosition: state.initialResumeTime || 0,
                 followRoom: Boolean(state.wpLocked),
+                partyRoomId: state.wpMode ? state.wpRoomId : '',
                 preferredAudio: state.selectedAudio || initPrefs.audioLang || initPrefs.primaryAudioLang || 'jpn'
             };
             if (UUID_RE.test(String(state.workId || ''))) {
@@ -7360,6 +7601,12 @@
         window.addEventListener('keydown', (e) => {
             if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.isContentEditable) return;
 
+            if (e.target.closest?.('button, .popover-card') && ['Space', 'Enter'].includes(e.code)) return;
+            if (e.code === 'Escape' && document.querySelector('.popover-card.open')) {
+                closeAllPopovers();
+                e.preventDefault();
+                return;
+            }
             // Pula para porcentagem do vídeo (0 a 9)
             if (/^Digit[0-9]$/.test(e.code) || /^Numpad[0-9]$/.test(e.code)) {
                 if (state.wpLocked || isWatchPartySyncHold()) return;
@@ -7371,7 +7618,7 @@
                         : (dom.video.duration || 0);
                     if (dur > 0) {
                         const target = (digit / 10) * dur;
-                        seekTo(target);
+                        seekTo(target, { userIntent: true });
                         showActionFeedback('center', `${digit * 10}%`);
                     }
                     return;
@@ -7474,29 +7721,39 @@
         });
 
         function isWatchPartySyncHold() {
-            return state.wpPhase === 'stabilizing' || state.wpPhase === 'overtime';
+            return ['stabilizing', 'overtime', 'waiting', 'reconnecting', 'idle', 'ended'].includes(state.wpPhase);
         }
 
-        function ensureWatchPartyAutoplay() {
-            if (state.wpPhase !== 'playing' || !dom.video) return;
-            if (!dom.video.paused) return;
-            const p = dom.video.play();
-            if (p && typeof p.catch === 'function') {
-                p.catch(() => {
-                    try {
-                        dom.video.muted = true;
-                        dom.video.play().catch(() => {});
-                    } catch {}
-                });
-            }
+        function ensureWatchPartyAutoplay(userGesture = false) {
+            if (state.wpPhase !== 'playing' || !state.wpDesiredPlaying || !dom.video?.paused ||
+                state.initialPlaybackStarted === false || (state.wpAutoplayBlocked && !userGesture) ||
+                state.isSeeking || state.seekPendingAck || playbackGateHold.active) return;
+            const button = document.getElementById('wp-resume');
+            const attempt = state.wpPlayAttempt = (state.wpPlayAttempt || 0) + 1;
+            dom.video.play().catch(error => {
+                if (attempt !== state.wpPlayAttempt || !state.wpMode || !state.wpDesiredPlaying ||
+                    state.wpPhase !== 'playing' || error.name === 'AbortError') return;
+                state.wpAutoplayBlocked = true;
+                button.hidden = false;
+                resetIdleTimer();
+            });
         }
+        document.getElementById('wp-resume').addEventListener('click', () => ensureWatchPartyAutoplay(true));
+        dom.video.addEventListener('canplay', () => {
+            if (state.wpMode && state.wpDesiredPlaying && !state.wpAutoplayBlocked) ensureWatchPartyAutoplay();
+        });
 
         function applyWatchPartyRoomMode() {
             document.body.classList.toggle('wp-room-locked', Boolean(state.wpLocked));
             document.body.classList.toggle('wp-room-active', Boolean(state.wpMode));
             document.body.classList.toggle('wp-room-hold', isWatchPartySyncHold());
+            if (!state.wpMode || !state.wpDesiredPlaying) {
+                state.wpAutoplayBlocked = false;
+                document.getElementById('wp-resume').hidden = true;
+            }
             if (state.wpMode) {
                 state.playbackRate = 1;
+                if (isWatchPartySyncHold()) dom.video.playbackRate = 1;
                 if (isWatchPartySyncHold() && !dom.video.paused) dom.video.pause();
             }
         }
@@ -7528,120 +7785,194 @@
         }
 
         function getWatchPartyBufferedSeconds() {
-            const position = Math.max(0, Number(getEpisodeTime()) || 0);
-            const browserEnd = Number(getBrowserBufferedEnd()) || 0;
-            const cachedEnd = Number(state.serverCachedEnd) || 0;
-            return Math.floor(Math.max(0, browserEnd - position, cachedEnd - position));
+            const video = dom.video;
+            if (!video || video.seeking || state.isSeeking || state.seekPendingAck || state.switchingAudio ||
+                state.switchingMedia || !Number.isFinite(video.currentTime)) return 0;
+            const at = video.currentTime;
+            function ahead(ranges) {
+                for (let i = 0; i < (ranges?.length || 0); i++) {
+                    const start = ranges.start(i);
+                    // A primed AAC track can start one packet after a decoded frame at zero.
+                    // Only normalize that initial edge. Never bridge a hole or credit the padding.
+                    const head = i === 0 && at === 0 && start <= 0.024 && video.readyState >= 2 &&
+                        state.hls && state.wpFrame?.generation === state.wpSeekGeneration && state.wpFrame?.local <= 0.024;
+                    if ((start <= at || head) && at < ranges.end(i)) return ranges.end(i) - Math.max(start, at);
+                }
+                return 0;
+            }
+            try {
+                // native buffered is already the intersection of active tracks.
+                const visible = ahead(video.buffered);
+                if (state.timeline) return Math.min(visible, state.timeline.jointAhead(at));
+                if (state.hls && state.wpBuffers) {
+                    const { video: picture, audio, audiovideo } = state.wpBuffers;
+                    if (audiovideo) return Math.min(visible, ahead(audiovideo.buffer?.buffered));
+                    return Math.min(visible, ahead(picture?.buffer?.buffered), ahead(audio?.buffer?.buffered));
+                }
+                if (state.hls) return 0;
+                if (video.audioTracks && !Array.from(video.audioTracks).some(track => track.enabled)) return 0;
+                return visible;
+            } catch { return 0; }
         }
 
         let wpLastBufferPostAt = 0;
-        function reportLeaderControl(action) {
+        function partyViewerState() {
+            return {
+                ...(state.wpCursor || {}),
+                viewerId: state.serviceSessionId || '',
+                generation: state.timeline?.identity().generation || String(state.playbackGeneration || 0),
+                seekSeq: state.timeline?.identity().seekSeq || '0',
+            };
+        }
+
+        function partyReadiness() {
+            const video = dom.video;
+            const position = Math.max(0, Number(getEpisodeTime()) || 0);
+            const playable = getWatchPartyBufferedSeconds();
+            const prepared = Math.max(0, (Number(state.serverCachedEnd) || 0) - position);
+            const target = state.wpDesiredPlaying ? position : state.wpTarget;
+            const atTarget = !Number.isFinite(target) || Math.abs(position - target) <= 0.024;
+            const frameAtTarget = Boolean(atTarget && !video.seeking && video.readyState >= 2 &&
+                !state.isSeeking && !state.seekPendingAck && state.wpFrame &&
+                state.wpFrame.generation === state.wpSeekGeneration &&
+                Math.abs(state.wpFrame.local - video.currentTime) <= 0.095);
+            const reason = state.wpAutoplayBlocked ? 'autoplay_blocked' : !atTarget ? 'aligning' :
+                !playable ? 'waiting_bytes' : !frameAtTarget || !state.initialPlaybackStarted ? 'waiting_decoder' : '';
+            return {
+                ...partyViewerState(), type: 'anirium:wp:buffer', reason, frameAtTarget,
+                readyState: video.readyState,
+                preparedAheadUs: String(Math.floor(Math.min(86400, prepared) * 1e6)),
+                playableAheadUs: String(Math.floor(Math.min(7200, playable) * 1e6)),
+                bufferedSeconds: reason ? 0 : Math.min(7200, playable),
+                positionSeconds: Number(position.toFixed(3)),
+                ...(isWatchPartySyncHold() && frameAtTarget ? { frameColors: watchPartyFrameColors(video) } : {}),
+            };
+        }
+
+        // Native events can be caused by MSE, recovery, audio changes or the host.
+        // Only explicit inputs enter this function.
+        function reportLeaderControl(action, position = getEpisodeTime()) {
             if (state.wpMode !== 'party' || state.wpLocked || isWatchPartySyncHold() || !state.initialPlaybackStarted ||
-                state.isSeeking || state.seekPendingAck) return;
-            if (Date.now() < (state.wpSuppressLeaderControlUntil || 0) &&
-                (action === 'seek' || (action === 'play' && state.wpDesiredPlaying) || (action === 'pause' && !state.wpDesiredPlaying))) return;
-            if (action === 'play' || action === 'pause') state.wpDesiredPlaying = action === 'play';
+                !Number.isFinite(position) || position < 0) return;
+            if (action === 'pause' || (action === 'play' && !state.wpCursor)) state.wpDesiredPlaying = action === 'play';
+            const actionId = crypto.randomUUID();
+            state.wpLocalAction = actionId;
             sendPlayerEvent({
-                type: 'anirium:wp:leader-control', action,
-                positionSeconds: Number((getEpisodeTime() || 0).toFixed(3)),
+                ...partyViewerState(), type: 'anirium:wp:leader-control', origin: action === 'pulse' ? 'clock' : 'user', action, actionId,
+                positionSeconds: Number(position.toFixed(3)),
             });
         }
 
         dom.video.addEventListener('ended', () => {
+            if (state.isolatedWindow && state.currentWindow === state.isolatedWindow) {
+                if (recoverWindowAudio(true)) return;
+                if (getEpisodeTime() + 0.5 < Number(state.manifest?.episodeDuration)) return;
+            }
             reportPlaybackProgress(true);
-            if (state.wpMode) sendPlayerEvent({ type: 'anirium:wp:ended' });
+            if (state.wpMode && state.initialPlaybackStarted && !state.isSeeking && !isWatchPartySyncHold()) {
+                sendPlayerEvent({ ...partyViewerState(), type: 'anirium:wp:ended' });
+            }
         });
         setInterval(() => {
-            if (!state.wpMode || !state.initialPlaybackStarted || dom.video.ended) return;
+            if (!state.wpMode || !state.serviceSessionId || dom.video.ended || ['idle', 'ended'].includes(state.wpPhase)) return;
             const now = Date.now();
-            if (now - wpLastBufferPostAt < (state.wpMode === 'party' && !isWatchPartySyncHold() ? 900 : 1900)) return;
+            if (now - wpLastBufferPostAt < 900) return;
             wpLastBufferPostAt = now;
-            if (isWatchPartySyncHold() || state.wpMode === 'live_launch') {
-                sendPlayerEvent({
-                    type: 'anirium:wp:buffer',
-                    ...(isWatchPartySyncHold() ? { frameColors: watchPartyFrameColors(dom.video) } : {}),
-                    bufferedSeconds: getWatchPartyBufferedSeconds(),
-                    positionSeconds: Number((getEpisodeTime() || 0).toFixed(3)),
-                });
-            } else if (!dom.video.paused && !state.isSeeking) {
+            if (state.wpCursor || isWatchPartySyncHold() || state.wpMode === 'live_launch') {
+                sendPlayerEvent(partyReadiness());
+            } else if (!state.wpLocked && !dom.video.paused && !state.isSeeking && state.initialPlaybackStarted) {
+                // Legacy hosts use the leader as clock. V2 pulses originate at the host.
                 reportLeaderControl('pulse');
             }
         }, 1000);
 
         function applyWatchPartySync(msg) {
-            if (dom.video) {
-                if (typeof msg.episodeId !== 'string' || !msg.episodeId) return;
-                const remoteEpisode = msg.episodeId.toLowerCase();
-                if (remoteEpisode && remoteEpisode !== String(state.epId || '').toLowerCase()) {
-                    if (!dom.video.paused) dom.video.pause();
-                    sendPlayerEvent({ type: 'anirium:wp:episode-change', episodeId: remoteEpisode });
-                    return;
-                }
-                if (typeof msg.controlsLocked === 'boolean') {
-                    state.wpLocked = msg.controlsLocked;
-                }
-                if (msg.mode) {
-                    state.wpMode = String(msg.mode);
-                }
-                if (msg.phase) {
-                    state.wpPhase = String(msg.phase);
-                }
-                const isSyncHold = state.wpPhase === 'stabilizing' || state.wpPhase === 'overtime';
-                const targetPos = Number(msg.positionSeconds);
-                state.wpDesiredPlaying = !isSyncHold && (msg.status === 'playing' || msg.isPlaying === true);
-                state.wpSuppressLeaderControlUntil = Date.now() + 350;
+            const video = dom.video;
+            if (!video || !msg) return;
+            const prev = state.wpCursor;
+            if (msg.roomEpoch !== undefined || prev) {
+                const scalar = value => typeof value === 'string' && /^(0|[1-9]\d{0,19})$/.test(value) && BigInt(value) <= 18446744073709551615n;
+                if (typeof msg.roomId !== 'string' || !msg.roomId || (state.wpRoomId && msg.roomId !== state.wpRoomId) ||
+                    typeof msg.roomEpoch !== 'string' || !/^[a-f0-9]{32}$/.test(msg.roomEpoch) ||
+                    !scalar(msg.roomRev) || !scalar(msg.matchRound) || msg.roomRev === '0') return;
+                if (prev && prev.roomEpoch !== msg.roomEpoch && !msg.newEpoch) return;
+                if (prev?.roomEpoch === msg.roomEpoch && (BigInt(msg.roomRev) < BigInt(prev.roomRev) ||
+                    BigInt(msg.matchRound) < BigInt(prev.matchRound))) return;
+                state.wpCursor = { roomId: msg.roomId, roomEpoch: msg.roomEpoch, roomRev: msg.roomRev, matchRound: msg.matchRound };
+            }
+            if (msg.phase === 'idle' || msg.phase === 'ended') {
+                state.wpDesiredPlaying = false;
+                state.wpPhase = msg.phase;
+                state.wpPendingTarget = state.wpTarget = null;
+                state.wpPendingSync = state.wpNativeAction = null;
+                state.wpPendingRevision = state.wpLocalAction = null;
+                clearTimeout(state.wpRateResetTimer);
+                video.playbackRate = 1;
+                if (!video.paused) video.pause();
                 applyWatchPartyRoomMode();
-                if (state.initialPlaybackStarted === false) {
-                    if (state.wpLocked && !state.currentStreamUrl && Number.isFinite(targetPos)) {
-                        state.initialResumeTime = Math.max(0, targetPos);
-                    }
-                    return;
-                }
-                const currentEpPos = typeof getEpisodeTime === 'function' ? (getEpisodeTime() || 0) : (dom.video.currentTime || 0);
-                const drift = targetPos - currentEpPos;
-                const playing = state.wpDesiredPlaying;
-                // Paused positions and explicit seeks must land on the leader's frame.
-                if (Number.isFinite(targetPos) && Math.abs(drift) > (playing ? 0.15 : 0.0005)) {
-                    const origin = typeof getActiveTimelineOffset === 'function' ? getActiveTimelineOffset() : 0;
-                    const localTarget = targetPos - origin;
-                    let targetBuffered = false;
-                    if (localTarget >= -0.5 && dom.video.buffered && dom.video.buffered.length > 0) {
-                        for (let i = 0; i < dom.video.buffered.length; i++) {
-                            if (localTarget >= dom.video.buffered.start(i) - 0.5 && localTarget <= dom.video.buffered.end(i) + 0.25) {
-                                targetBuffered = true;
-                                break;
-                            }
-                        }
-                    }
-                    if (!targetBuffered && (Math.abs(drift) > 6.0 || state.manifest?.windowOnDemand)) {
-                        try { dom.video.playbackRate = 1.0; } catch {}
-                        seekTo(targetPos, { fromRemoteSync: true });
-                    } else {
-                        const offset = currentEpPos - (dom.video.currentTime || 0);
-                        try {
-                            dom.video.playbackRate = 1.0;
-                            dom.video.currentTime = Math.max(0, targetPos - offset);
-                        } catch {}
-                    }
-                } else if (Number.isFinite(targetPos) && playing && Math.abs(drift) > 1 / 30) {
-                    try {
-                        dom.video.playbackRate = 1 + drift;
-                        clearTimeout(state.wpRateResetTimer);
-                        state.wpRateResetTimer = setTimeout(() => {
-                            try { if (dom.video) dom.video.playbackRate = 1.0; } catch {}
-                        }, 1000);
-                    } catch {}
-                } else if (dom.video.playbackRate !== 1.0) {
-                    try { dom.video.playbackRate = 1.0; } catch {}
-                }
-                if (isSyncHold || msg.status === 'paused' || msg.isPlaying === false) {
-                    if (!dom.video.paused) {
-                        dom.video.pause();
-                    }
-                } else if (state.wpDesiredPlaying && dom.video.paused) {
-                    ensureWatchPartyAutoplay();
-                }
                 return;
+            }
+            if (typeof msg.episodeId !== 'string' || !msg.episodeId) return;
+            const remoteEpisode = msg.episodeId.toLowerCase();
+            if (remoteEpisode !== String(state.epId || '').toLowerCase()) {
+                if (!video.paused) video.pause();
+                sendPlayerEvent({ ...state.wpCursor, type: 'anirium:wp:episode-change', episodeId: remoteEpisode });
+                return;
+            }
+            if (typeof msg.controlsLocked === 'boolean') state.wpLocked = msg.controlsLocked;
+            if (msg.mode === 'party' || msg.mode === 'live_launch') state.wpMode = msg.mode;
+            if (state.wpMode === 'live_launch') state.wpLocked = true;
+            if (msg.phase) state.wpPhase = String(msg.phase);
+            const hold = ['stabilizing', 'overtime', 'waiting', 'reconnecting'].includes(state.wpPhase);
+            const target = typeof msg.positionSeconds === 'number' ? msg.positionSeconds : NaN;
+            if (Number.isFinite(target) && target >= 0) state.wpTarget = target;
+            if (hold) state.wpDesiredPlaying = false;
+            else if (typeof msg.isPlaying === 'boolean' || msg.status) state.wpDesiredPlaying = msg.status === 'playing' || msg.isPlaying === true;
+            applyWatchPartyRoomMode();
+            if (state.initialPlaybackStarted === false) {
+                if (Number.isFinite(target)) state.initialResumeTime = Math.max(0, target);
+                state.wpPendingSync = msg;
+                return;
+            }
+            state.wpPendingSync = null;
+            const current = typeof getEpisodeTime === 'function' ? (getEpisodeTime() || 0) : (video.currentTime || 0);
+            const drift = target - current;
+            const playing = state.wpDesiredPlaying;
+            const origin = typeof getActiveTimelineOffset === 'function' ? getActiveTimelineOffset() : 0;
+            const local = target - origin;
+            const echo = msg.actionId && state.wpLocalAction === msg.actionId;
+            if (echo) state.wpLocalAction = null;
+            if (!playing && !video.paused) {
+                state.wpNativeAction = { ...state.wpCursor, origin: 'room', actionId: msg.actionId, kind: 'pause' };
+                video.pause();
+            }
+            const seekThreshold = playing ? (video.paused ? 0.12 : 0.2) : 0.0005;
+            if (!echo && Number.isFinite(target) && Math.abs(drift) > seekThreshold) {
+                if (Number.isFinite(state.wpPendingTarget) && Math.abs(state.wpPendingTarget - target) < 0.024 &&
+                    (state.isSeeking || state.seekPendingAck || video.seeking || state.wpPendingRevision === msg.roomRev)) return;
+                state.wpPendingTarget = target;
+                state.wpPendingRevision = msg.roomRev;
+                state.wpNativeAction = { ...state.wpCursor, origin: 'room', actionId: msg.actionId, kind: 'seek' };
+                let covered = false;
+                for (let i = 0; i < (video.buffered?.length || 0); i++) {
+                    if (local >= video.buffered.start(i) && local < video.buffered.end(i)) { covered = true; break; }
+                }
+                video.playbackRate = 1;
+                if (!covered || state.timeline) {
+                    seekTo(target, { fromRemoteSync: true });
+                } else {
+                    video.currentTime = Math.max(0, local);
+                }
+            } else if (!echo && Number.isFinite(target) && playing && Math.abs(drift) > 1 / 30 && !video.seeking && !state.isSeeking) {
+                video.playbackRate = 1 + Math.max(-0.03, Math.min(0.03, drift / 2));
+                clearTimeout(state.wpRateResetTimer);
+                state.wpRateResetTimer = setTimeout(() => {
+                    if (state.wpMode) video.playbackRate = 1;
+                }, 2000);
+            } else if (video.playbackRate !== 1) video.playbackRate = 1;
+            if (playing && video.paused && !state.isSeeking && !video.seeking) {
+                state.wpNativeAction = { ...state.wpCursor, origin: 'room', actionId: msg.actionId, kind: 'play' };
+                ensureWatchPartyAutoplay();
             }
         }
 
@@ -7657,6 +7988,10 @@
                 state.wpMode = String(msg.mode || '');
                 state.wpPhase = String(msg.phase || '');
                 if (!state.wpMode) {
+                    state.wpCursor = state.wpPendingSync = state.wpNativeAction = state.wpPendingTarget = null;
+                    state.wpDesiredPlaying = false;
+                    state.wpRoomId = '';
+                    clearTimeout(state.wpRateResetTimer);
                     state.playbackRate = parseFloat(localStorage.getItem('anirium_playback_rate') || '1') || 1;
                     dom.video.playbackRate = state.playbackRate;
                 }
@@ -7677,7 +8012,26 @@
         body.wp-room-locked #btn-skip-ed,
         body.wp-room-active #btn-speed { display: none !important; }
         body.wp-room-locked #timeline-box,
-        body.wp-room-locked .controls-row { display: none !important; }
+        body.wp-room-locked #btn-auto-prefs { display: none !important; }
+        #wp-resume {
+            position: absolute;
+            inset: 50% auto auto 50%;
+            transform: translate(-50%, -50%);
+            background: var(--surface);
+            color: var(--text);
+            border-color: var(--accent);
+            z-index: 65;
+            font-size: 1rem;
+            padding: .8rem 1.25rem;
+        }
+        #wp-resume[hidden] { display: none; }
+        #wp-resume:hover, #wp-resume:focus-visible { color: var(--accent); filter: brightness(1.2); }
+        .ctrl-btn:focus-visible, .popover-item:focus-visible { outline: 2px solid var(--accent); }
+        .player-controls:focus-within { opacity: 1; pointer-events: auto; }
+        @media (max-width: 560px) {
+            body.wp-room-locked .controls-left, body.wp-room-locked .controls-right { gap: 2px; }
+            body.wp-room-locked .controls-row { flex-wrap: wrap; gap: 4px; }
+        }
         body.wp-room-hold #btn-play-pause,
         body.wp-room-hold button[onclick*="seekRelative"],
         body.wp-room-hold #timeline-box { opacity: 0.45; pointer-events: none !important; }

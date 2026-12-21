@@ -97,3 +97,33 @@ test("playback progress gate releases pause hold when current subtitle block is 
   assert.equal(playedCalls, 1);
   assert.equal(loadingStates[loadingStates.length - 1].active, false);
 });
+
+test("a missing primary language uses secondary without waiting for an unselected track", () => {
+  const code = extract("function isForcedSubtitleTrack(", "let subtitleRetryCooldowns");
+  const choose = runInNewContext(`(() => { ${code}; return preferredSubtitleTrack; })()`, {
+    canonicalSubLang: value => ({ "pt-BR": "por", "en-US": "eng" })[value] || value,
+  });
+  const available = [{ id: "jpn1", language: "jpn" }, { id: "eng1", language: "eng" }];
+  assert.equal(choose(available, "pt-BR", "en-US").id, "eng1");
+  assert.equal(choose(available, "pt-BR", ""), null);
+  assert.equal(choose([...available, { id: "pt", language: "por" }], "pt-BR", "en-US").id, "pt");
+  const state = { videoReadyForStartup: true, selectedSubtitleTrackId: "", subtitleTracks: available, discoveryComplete: false };
+  const gate = runInNewContext(`(${extract("function releaseStartupGateIfReady(", "function showActionFeedback(").trim()})`, {
+    state, dom: { centralOverlay: { style: {} } }, updateStartupStagesUI() {}, updateSubtitleCue() {}, getEpisodeTime() {},
+    getSubtitleTargetTime: () => 75, getSubtitleCoverageAhead: () => 0,
+  });
+  gate();
+  assert.ok(!state.initialPlaybackStarted);
+  state.discoveryComplete = true;
+  gate();
+  assert.equal(state.initialPlaybackStarted, true);
+  state.initialPlaybackStarted = false;
+  state.selectedSubtitleTrackId = "eng1";
+  state.subtitleGateBypassKey = "eng1:0";
+  gate();
+  assert.ok(!state.initialPlaybackStarted);
+  state.subtitleGateBypassKey = "eng1:60";
+  gate();
+  assert.equal(state.initialPlaybackStarted, true);
+  assert.equal(state.subtitleReadyForStartup, false);
+});

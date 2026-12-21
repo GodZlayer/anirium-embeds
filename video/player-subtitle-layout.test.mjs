@@ -44,7 +44,7 @@ test("party synchronization applies remote seeks when participant controls are l
   assert.equal(seeks[0].remote, true);
 });
 
-test("a partial fragment or an immediate replay does not renew a stalled party recovery", () => {
+test("only real progress renews solo and Party HLS recovery after a stalled append", () => {
   const state = { wpMode: "party", wpRecoveryPosition: 16, hlsRecoveryAttempts: 3 };
   const video = { currentTime: 16.18, readyState: 4 };
   const reset = runInNewContext(`(${extract("function resetHlsRecoveryAfterProgress(", "function playStream(").trim()})`, { state, dom: { video } });
@@ -61,16 +61,27 @@ test("a partial fragment or an immediate replay does not renew a stalled party r
   state.hlsRecoveryAttempts = 1;
   video.currentTime = 16.1;
   reset();
+  assert.equal(state.hlsRecoveryAttempts, 1);
+  video.currentTime = 18.25;
+  reset();
   assert.equal(state.hlsRecoveryAttempts, 0);
 });
 
-test("a continuous party seek uses the attached origin while the new frame loads", () => {
+test("solo and party seeks share the attached playlist clock while a new frame loads", () => {
   const video = { currentTime: 16.36, seeking: true };
   const state = { wpMode: "party", currentWindow: { start: 16 }, attachedTimelineStart: 0 };
   const position = runInNewContext(`(${extract("function getEpisodeTime(", "function getSubtitleTargetTime(").trim()})`, {
     state, dom: { video }, isContinuousStreamActive: () => true,
   });
   assert.equal(position(), 16.36);
+  state.wpMode = "";
+  video.currentTime = 19;
+  assert.equal(position(), 19);
+  video.seeking = false;
+  state.isSeeking = true;
+  assert.equal(position(), 19);
+  state.isSeeking = false;
+  video.seeking = true;
   state.wpMode = "live_launch";
   state.attachedTimelineStart = 12;
   video.currentTime = 4.36;
@@ -79,7 +90,7 @@ test("a continuous party seek uses the attached origin while the new frame loads
   assert.equal(position(), 16.36);
 });
 
-test("a party seek outside the local buffer requests the exact position even with a full Service cache", () => {
+test("a solo or party seek outside the local buffer requests the exact position even with a full Service cache", () => {
   const sent = [];
   const video = { currentTime: 4, duration: 36, buffered: { length: 1, start: () => 0, end: () => 12.192 } };
   const state = { wpLocked: true, wpMode: "party", playbackTicket: "local", manifest: { episodeDuration: 36, windowOnDemand: true },
@@ -101,6 +112,47 @@ test("a party seek outside the local buffer requests the exact position even wit
   assert.equal(sent[0].action, "seek");
   assert.equal(sent[0].position, 16.36);
   assert.equal(state.pendingSeekTarget, 16.36);
+
+  state.wpMode = "";
+  state.wpLocked = false;
+  state.hls = { destroy() {} };
+  state.currentStreamUrl = "local";
+  state.serverCachedEnd = 36;
+  seek(12.2);
+  assert.equal(video.currentTime, 9.36);
+  assert.equal(sent[1].position, 12.2);
+  assert.equal(state.pendingSeekTarget, 12.2);
+});
+
+test("legacy audio failure uses only the active grant and exact next VOD window", () => {
+  const state = { selectedQuality: '720p', playbackTicket: 'grant' };
+  const played = [];
+  let at = 4.59;
+  const api = runInNewContext(`${extract("function rememberWindowPlaylist(", "function attachWindowStream(")}
+    ({ rememberWindowPlaylist, recoverWindowAudio })`, {
+      state, dom: { video: { paused: false } }, getEpisodeTime: () => at, SERVICE_HTTP_ORIGIN: "http://localhost",
+      playStream: (url, quality, options) => played.push([url, options.startPosition])
+  });
+  const win = (n, start) => ({
+    status: 'ready', windowId: `window-1-${n}`, playlistUrl: `/hls/window-1-${n}-video/master.m3u8`,
+    continuousPlaylistUrl: '/hls/window-1-1-video/continuous-master.m3u8', quality: '720p', start, cachedEnd: start + 4.64,
+  });
+  state.currentWindow = win(1, 0);
+  api.rememberWindowPlaylist({ ...win(2, 4.64), playlistUrl: 'http://other.invalid' });
+  api.rememberWindowPlaylist({ ...win(2, 4.64), reusedTimeline: true });
+  api.rememberWindowPlaylist({ ...win(3, 4.64), continuousPlaylistUrl: '/hls/window-1-3-video/continuous-master.m3u8' });
+  assert.equal(api.recoverWindowAudio(), false);
+  api.rememberWindowPlaylist(win(2, 4.64));
+  assert.equal(api.recoverWindowAudio(), true);
+  assert.deepEqual(played, [['http://localhost/hls/window-1-2-video/master.m3u8?playbackTicket=grant', 0]]);
+  assert.equal(api.recoverWindowAudio(), false);
+  at = 9.32;
+  api.rememberWindowPlaylist(win(3, 9.28));
+  state.playbackTicket = 'new';
+  assert.equal(api.recoverWindowAudio(true), false);
+  state.playbackTicket = 'grant';
+  assert.equal(api.recoverWindowAudio(true), true);
+  assert.ok(Math.abs(played[1][1] - .04) < .001);
 });
 
 test("only a local played range contributes progress, including after a late join", () => {
@@ -159,15 +211,90 @@ test("party samples only a paused, decoded frame after the seek completes", () =
   assert.equal(sample(video), "");
 });
 
-test("party readiness reports buffered time ahead of the episode position", () => {
+test("party readiness needs audio and video in the same range, independent of Service cache", () => {
+  const ranges = (...rows) => ({ length: rows.length, start: i => rows[i][0], end: i => rows[i][1] });
+  const video = { currentTime: 4, buffered: ranges([0, 9], [10, 50]) };
   const state = { serverCachedEnd: 370 };
-  const bufferedSeconds = runInNewContext(`(${extract("function getWatchPartyBufferedSeconds(", "let wpLastBufferPostAt").trim()})`, {
-    state, getEpisodeTime: () => 300, getBrowserBufferedEnd: () => 330,
+  const buffered = runInNewContext(`(${extract("function getWatchPartyBufferedSeconds(", "let wpLastBufferPostAt").trim()})`, {
+    state, dom: { video },
   });
+  assert.equal(buffered(), 5);
+  video.currentTime = 9.5;
+  assert.equal(buffered(), 0);
+  video.currentTime = 4;
+  state.hls = {};
+  state.wpBuffers = { video: { buffer: { buffered: video.buffered } } };
+  assert.equal(buffered(), 0);
+  state.wpBuffers.audio = { buffer: { buffered: ranges([0, 6], [6.1, 22]) } };
+  assert.equal(buffered(), 2);
+  state.isSeeking = true;
+  assert.equal(buffered(), 0);
+  state.isSeeking = false;
+  video.currentTime = 0;
+  video.readyState = 4;
+  video.buffered = ranges([0.021334, 6]);
+  state.wpBuffers.video.buffer.buffered = ranges([0, 8]);
+  assert.equal(buffered(), 0);
+  state.wpFrame = { generation: 1, local: 0.021334 };
+  state.wpSeekGeneration = 1;
+  assert.equal(buffered(), 6 - 0.021334);
+  video.buffered = ranges([0.03, 25]);
+  assert.equal(buffered(), 0);
+  video.currentTime = 4;
+  state.timeline = { jointAhead: () => 1.25 };
+  assert.equal(buffered(), 1.25);
+  video.buffered = ranges();
+  assert.equal(buffered(), 0);
+});
 
-  assert.equal(bufferedSeconds(), 70);
-  state.serverCachedEnd = 280;
-  assert.equal(bufferedSeconds(), 30);
+test("party readiness rejects a previous frame, a pending seek and blocked autoplay", () => {
+  const video = { currentTime: 12, buffered: { length: 1, start: () => 0, end: () => 32 }, readyState: 4 };
+  const state = { wpTarget: 12, serviceSessionId: "viewer", playbackGeneration: 82, wpSeekGeneration: 3,
+    initialPlaybackStarted: true, wpFrame: { local: 12, generation: 2 }, serverCachedEnd: 52 };
+  const ready = runInNewContext(`${extract("function getWatchPartyBufferedSeconds(", "// Native events can be caused")} partyReadiness`, {
+    state, dom: { video }, getEpisodeTime: () => video.currentTime, isWatchPartySyncHold: () => false,
+  });
+  assert.equal(ready().reason, "waiting_decoder");
+  assert.equal(ready().bufferedSeconds, 0);
+  assert.equal(ready().preparedAheadUs, "40000000");
+  assert.equal(ready().playableAheadUs, "20000000");
+  state.wpFrame.generation = 3;
+  assert.equal(ready().bufferedSeconds, 20);
+  assert.equal(ready().generation, "82");
+  assert.equal(ready().frameAtTarget, true);
+  state.wpFrame.local = 5;
+  assert.equal(ready().frameAtTarget, false);
+  state.wpFrame.local = 12;
+  state.wpAutoplayBlocked = true;
+  assert.equal(ready().reason, "autoplay_blocked");
+  assert.equal(ready().bufferedSeconds, 0);
+  video.seeking = true;
+  assert.equal(ready().frameAtTarget, false);
+});
+
+test("party v2 accepts the latest room cursor, bounds drift, and clears idle without an episode", () => {
+  const state = { wpRoomId: "ABC", wpMode: "party", wpLocked: true, epId: "ep", wpPhase: "playing" };
+  const video = { paused: false, currentTime: 12, playbackRate: 1, pause() { this.paused = true; } };
+  const seeks = [];
+  const sync = runInNewContext(`(${extract("function applyWatchPartySync(", "// Recebe credenciais e contexto").trim()})`, {
+    state, dom: { video }, getEpisodeTime: () => video.currentTime, applyWatchPartyRoomMode() {},
+    seekTo: seconds => seeks.push(seconds), setTimeout() {}, clearTimeout() {},
+  });
+  const msg = { roomId: "ABC", roomEpoch: "a".repeat(32), roomRev: "12", matchRound: "1",
+    phase: "playing", episodeId: "ep", positionSeconds: 12.18, isPlaying: true };
+  sync(msg);
+  assert.equal(video.playbackRate, 1.03);
+  sync({ ...msg, roomRev: "9", positionSeconds: 120 });
+  sync({ ...msg, roomEpoch: "b".repeat(32), positionSeconds: 120 });
+  sync({ ...msg, roomId: "other", positionSeconds: 120 });
+  assert.deepEqual(seeks, []);
+  sync({ ...msg, roomRev: "13", positionSeconds: 35 });
+  sync({ ...msg, roomRev: "13", positionSeconds: 35 });
+  assert.deepEqual(seeks, [35]);
+  sync({ ...msg, roomRev: "14", episodeId: undefined, phase: "idle" });
+  assert.equal(video.paused, true);
+  assert.equal(state.wpPhase, "idle");
+  assert.equal(state.wpTarget, null);
 });
 
 test("party sync pauses and requests the correct episode before applying its position", () => {
@@ -322,4 +449,33 @@ test("keeps ordinary dialogue in the bottom dock", () => {
   const [cue] = parseVtt("WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nFala normal\n");
   assert.equal(cue.zone, "bottom");
   assert.equal(cue.role, "dialogue");
+});
+
+test("HLS advances only live polls when the Service has new media on the attached clock", () => {
+  const calls = [];
+  let deferred;
+  const details = { live: true, edge: 4, requestScheduled: 5600 };
+  const audio = { ...details, edge: 12 };
+  const hls = {
+    levels: [{ details }], loadLevel: 0, audioTracks: [{ details: audio }], audioTrack: 0,
+    levelController: { loadPlaylist: () => calls.push("video") },
+    audioTrackController: { loadPlaylist: () => calls.push("audio") },
+  };
+  const state = { hls, attachedTimelineStart: 16, serverCachedEnd: 24 };
+  const nudge = runInNewContext(`(${extract("function nudgeActiveHlsPlaylistRefresh(", "// The compositor").trim()})`, {
+    state, setTimeout(callback) { deferred = callback; return 1; },
+  });
+  nudge();
+  assert.equal(details.requestScheduled, 0);
+  assert.equal(audio.requestScheduled, 5600);
+  assert.deepEqual(calls, ["video", "audio"]);
+  nudge();
+  state.hls = null;
+  deferred();
+  assert.equal(calls.length, 2);
+  state.hls = hls;
+  state.lastHlsRefreshAt = 0;
+  audio.live = details.live = false;
+  nudge();
+  assert.equal(calls.length, 2);
 });
