@@ -3072,8 +3072,9 @@
                 if (!state.isSeeking) ensureSubtitlesForTime(targetSeconds, { fast: true, immediate: true });
                 return;
             }
-            if (state.isCustomMedia || !state.manifest?.windowOnDemand) {
+            if (state.isCustomMedia || state.manifest?.continuousEpisodeStream || !state.manifest?.windowOnDemand) {
                 dom.video.currentTime = targetSeconds;
+                updateSubtitleCue(targetSeconds);
                 return;
             }
 
@@ -7248,6 +7249,13 @@
                                 if (msg.payload) {
                                     const prevKnownDur = Number(state.manifest?.episodeDuration || state._lastKnownDuration || 0);
                                     state.manifest = msg.payload;
+                                    if (state.manifest.continuousEpisodeStream && state.manifest.masterPlaylistUrl) {
+                                        state.manifest.windowOnDemand = false;
+                                        if (state.currentStreamUrl !== state.manifest.masterPlaylistUrl) {
+                                            state.currentStreamUrl = state.manifest.masterPlaylistUrl;
+                                            attachStream(state.manifest.masterPlaylistUrl, state.initialResumeTime || 0, 'CONTÍNUO');
+                                        }
+                                    }
                                     if (!(Number(state.manifest.episodeDuration) > 0) && prevKnownDur > 0) {
                                         state.manifest.episodeDuration = prevKnownDur;
                                     }
