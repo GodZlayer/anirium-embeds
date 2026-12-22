@@ -3249,11 +3249,11 @@
             const ct = getEpisodeTime();
             if (!Number.isFinite(ct) || ct < 0 || (Number.isFinite(state.pendingPlaybackTarget) && state.pendingStartPosition > 1)) return;
             const now = Date.now();
-            const currentFloorSec = Math.floor(ct);
+            const exactPos = Number(ct.toFixed(3));
 
             const completed = reachedEpisodeEnd(video, ct);
             if (!completed || lastReportedCompletion) {
-                if (currentFloorSec === lastReportedProgressSec || (!force && now - lastReportedProgressTime < 5000)) return;
+                if (Math.abs(exactPos - lastReportedProgressSec) < 0.001 || (!force && now - lastReportedProgressTime < 1000)) return;
             }
 
             // A partial HLS window does not describe the duration of the episode.
@@ -3261,14 +3261,14 @@
             if (wsSend({
                 action: 'progress', progressTarget, episodeId: state.epId,
                 playbackTicket: state.playbackTicket,
-                position: currentFloorSec,
+                position: exactPos,
                 duration: durationSec,
                 ...(completed ? { completed: true } : {}),
                 audio: state.selectedAudio || '',
                 subtitle: state.selectedSubtitleTrackId && state.selectedSubtitleTrackId !== 'off' ? state.selectedSubtitleTrackId : ''
             })) {
                 lastReportedProgressTime = now;
-                lastReportedProgressSec = currentFloorSec;
+                lastReportedProgressSec = exactPos;
                 lastReportedCompletion = completed;
             }
         }
@@ -3353,6 +3353,10 @@
         }
 
         window.addEventListener('pagehide', disconnectPlayer);
+        window.addEventListener('beforeunload', () => reportPlaybackProgress(true));
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState === 'hidden') reportPlaybackProgress(true);
+        });
         window.addEventListener('pageshow', event => {
             if (!event.persisted || !wsIntentionalClose) return;
             state.initialResumeTime = Math.max(0, getEpisodeTime() || 0);
@@ -4277,14 +4281,6 @@
 
             console.info('[PlayerPro WS] Solicitando faixa de legenda rápida:', resolvedTrackId, 'start:', initialBlock, 'Idioma:', targetLang);
             const sentFast = requestSubtitleBlockWS(resolvedTrackId, initialBlock, { fast: !String(resolvedTrackId).startsWith('translated-'), atSeconds: targetNow, immediate: true });
-            if (sentFast && !force && !state.userPickedSubtitle && !keepExistingCues && !String(resolvedTrackId).startsWith('translated-')) {
-                const translated = (state.manifest?.subtitleTracks || []).find(t =>
-                    String(t.id || '').startsWith('translated-') && canonicalSubLang(t.language) === canonicalSubLang(targetLang)
-                );
-                if (translated && translated.id !== state.pendingUpgradeSubtitleTrackId) {
-                    fetchSubtitleTrack(translated.id, false, { keepExistingCues: true });
-                }
-            }
             if (!sentFast) {
                 isFetchingSubtitle = false;
                 if (subtitleFetchSafetyTimer) {
@@ -5823,11 +5819,6 @@
                     lane.next = end;
                     lane.accepted = true;
                     if (lane.history.size > 128) lane.history.delete(lane.history.keys().next().value);
-                    const expire = video.currentTime - 30;
-                    if (ready && expire - lane.lastRemoved >= 10 && buffer.buffered.length && buffer.buffered.start(0) < expire) {
-                        await operation(buffer, () => buffer.remove(0, expire));
-                        lane.lastRemoved = expire;
-                    }
                     if (!valid(epoch)) return;
                     appendUs = Math.round(Math.max(0, performance.now() - began) * 1000);
                     playable(epoch);
@@ -6361,9 +6352,10 @@
                     startPosition: startPosition >= 0 ? startPosition : 0,
                     liveSyncDurationCount: 1,
                     liveMaxLatencyDurationCount: Infinity,
-                    maxBufferLength: 300,
-                    maxMaxBufferLength: 600,
-                    backBufferLength: 1800,
+                    maxBufferLength: Infinity,
+                    maxMaxBufferLength: Infinity,
+                    maxBufferSize: Infinity,
+                    backBufferLength: Infinity,
                     maxBufferHole: 1.5,
                     maxFragLookUpTolerance: 0.5,
                     nudgeMaxRetry: 12,
