@@ -5440,7 +5440,7 @@
         const EpisodeTimeline = (() => {
             const mode = 'timeline-v1';
             const maxUs = 604800000000;
-            const maxBytes = 32 * 1024 * 1024;
+            const maxBytes = 128 * 1024 * 1024;
             const us = value => String(Math.round(Math.max(0, Number(value) || 0) * 1e6));
             function scalar(value, min = 0, max = Number.MAX_SAFE_INTEGER) {
                 if (typeof value !== 'string' || !/^-?(0|[1-9]\d*)$/.test(value)) throw new Error('invalid_media');
@@ -5821,7 +5821,7 @@
                         const rev = scalar(data.rev, 1);
                         if (rev <= revision) return;
                         if (rev !== revision + 1 || (rev > 1 && scalar(data.baseRev) !== revision) ||
-                            (rev === 1) !== (event === 'timeline_ready') || pending.size >= 8) { resync(); return; }
+                            (rev === 1) !== (event === 'timeline_ready') || pending.size >= 64) { resync(); return; }
                         revision = rev;
                         const item = { done: false, entry: null, init: null, media: null, submitted: false };
                         pending.set(rev, item);
