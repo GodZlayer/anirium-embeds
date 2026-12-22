@@ -4764,7 +4764,7 @@
         // Controlador único de bloqueio de progresso (Vídeo + Áudio + Legenda):
         // Invariante: Alerta central só aparece se o progresso for parar E o vídeo for pausado.
         // Operações em segundo plano para blocos > currentTime + 10s são 100% silenciosas.
-        let playbackGateHold = { active: false, reason: '', resumeOnClear: false };
+        let playbackGateHold = { active: false, reason: '', resumeOnClear: false, since: 0, fallbackTriedForKey: '' };
         let flowPrefReportedForKey = '';
         let flowWatchAccumulatedMs = 0;
         let flowLastTickAt = 0;
@@ -4776,15 +4776,38 @@
             const activeSub = state.selectedSubtitleTrackId && state.selectedSubtitleTrackId !== 'off' && !(typeof isComplementaryAutoModeActive === 'function' && isComplementaryAutoModeActive());
 
             let blockReason = '';
+            let currentBlockKey = '';
             if (activeSub) {
                 const covAhead = getSubtitleCoverageAhead(epTime);
                 const nearEnd = epDur > 0 && (epDur - epTime) <= 1.0;
-                const currentBlockKey = `${state.selectedSubtitleTrackId}:${Math.floor(Math.max(0, epTime) / 60) * 60}`;
+                currentBlockKey = `${state.selectedSubtitleTrackId}:${Math.floor(Math.max(0, epTime) / 60) * 60}`;
                 const gateBypassed = state.subtitleGateBypassKey === currentBlockKey;
                 if (!nearEnd && !gateBypassed && covAhead <= 0.15) {
-                    blockReason = String(state.selectedSubtitleTrackId).startsWith('translated-')
-                        ? 'Traduzindo legenda...'
-                        : 'Carregando legenda...';
+                    const nowMs = Date.now();
+                    const isTranslated = String(state.selectedSubtitleTrackId).startsWith('translated-');
+                    if (playbackGateHold.active && playbackGateHold.since > 0) {
+                        const heldMs = nowMs - playbackGateHold.since;
+                        if (!isTranslated && heldMs >= 4000 && playbackGateHold.fallbackTriedForKey !== currentBlockKey) {
+                            playbackGateHold.fallbackTriedForKey = currentBlockKey;
+                            const tracks = Array.isArray(state.manifest?.subtitleTracks) ? state.manifest.subtitleTracks : [];
+                            const targetLang = canonicalSubLang(state.subtitleTargetLang || state.preferredSubtitleLanguage || '');
+                            const fallbackTrack = tracks.find(t => String(t.id || '').startsWith('translated-') && (!targetLang || canonicalSubLang(t.language) === targetLang))
+                                || tracks.find(t => String(t.id || '').startsWith('translated-'));
+                            if (fallbackTrack && typeof fetchSubtitleTrack === 'function') {
+                                playbackGateHold.since = nowMs;
+                                fetchSubtitleTrack(fallbackTrack.id, false, { keepExistingCues: true });
+                            } else {
+                                state.subtitleGateBypassKey = currentBlockKey;
+                            }
+                        } else if (heldMs >= 8000) {
+                            state.subtitleGateBypassKey = currentBlockKey;
+                        }
+                    }
+                    if (state.subtitleGateBypassKey !== currentBlockKey) {
+                        blockReason = isTranslated
+                            ? 'Traduzindo legenda...'
+                            : 'Carregando legenda...';
+                    }
                 }
             }
 
@@ -4796,13 +4819,14 @@
                 }
                 if (!playbackGateHold.active || playbackGateHold.reason !== blockReason) {
                     if (!state.initialPlaybackStarted && !dom.video.ended) playbackGateHold.resumeOnClear = true;
+                    if (!playbackGateHold.active) playbackGateHold.since = Date.now();
                     playbackGateHold.active = true;
                     playbackGateHold.reason = blockReason;
                     setMediaSwitchLoading(true, blockReason);
                 }
             } else if (playbackGateHold.active) {
                 const shouldResume = playbackGateHold.resumeOnClear;
-                playbackGateHold = { active: false, reason: '', resumeOnClear: false };
+                playbackGateHold = { active: false, reason: '', resumeOnClear: false, since: 0, fallbackTriedForKey: '' };
                 if (!state.switchingMedia) {
                     setMediaSwitchLoading(false);
                 }
