@@ -3043,7 +3043,17 @@
                 ? state.manifest.episodeDuration
                 : (Number.isFinite(dom.video?.duration) ? dom.video.duration : 0);
             if (!(dur > 0)) return;
-            const bufEnd = getBrowserBufferedEnd();
+            let bufEnd = getBrowserBufferedEnd();
+            const localRanges = window.__aniriumLocalCoverageRanges;
+            if (Array.isArray(localRanges)) {
+                for (let i = 0; i < localRanges.length; i++) {
+                    const pair = localRanges[i];
+                    if (Array.isArray(pair) && pair.length >= 2) {
+                        const endSec = Number(pair[1]) / 1e6;
+                        if (Number.isFinite(endSec) && endSec > bufEnd) bufEnd = endSec;
+                    }
+                }
+            }
             const bufPct = Math.max(0, Math.min(100, (bufEnd / dur) * 100));
             dom.timelineBuffer.style.width = `${bufPct}%`;
         }
@@ -5796,6 +5806,11 @@
                 }
                 function onDelta(event, data) {
                     if (!relevant(data)) return;
+                    if (event === 'timeline_local_coverage') {
+                        window.__aniriumLocalCoverageRanges = Array.isArray(data.ranges) ? data.ranges : [];
+                        if (typeof updateBufferBar === 'function') updateBufferBar();
+                        return;
+                    }
                     if (event === 'timeline_fallback') { fallback(data.reason || 'no_media', false); return; }
                     if (event === 'timeline_resync') {
                         resync(/^a-[a-f0-9]{32}$/.test(data.audioId) ? data.audioId : audioId);
@@ -7020,7 +7035,7 @@
                             }
 
                             if (!acceptsPlaybackEvent(msg)) return;
-                            if (['timeline_ready', 'timeline_delta', 'timeline_resync', 'timeline_fallback'].includes(msg.event)) {
+                            if (['timeline_ready', 'timeline_delta', 'timeline_resync', 'timeline_fallback', 'timeline_local_coverage'].includes(msg.event)) {
                                 state.timeline?.onDelta(msg.event, payload);
                                 return;
                             }
