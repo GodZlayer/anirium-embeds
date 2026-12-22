@@ -4866,6 +4866,9 @@
                 }
             } else {
                 flowLastTickAt = 0;
+                if (playbackGateHold.active && state.currentStreamUrl) {
+                    evaluatePlaybackProgressGate();
+                }
             }
         }, 60);
 
