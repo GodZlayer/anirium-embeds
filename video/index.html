@@ -3213,29 +3213,37 @@
 
         let lastReportedProgressSec = -1;
         let lastReportedProgressTime = 0;
+        let lastReportedCompletion = false;
+
+        function playedLocally(video) {
+            if (!state.initialPlaybackStarted || isWatchPartySyncHold() || video.readyState < 2) return false;
+            // A room seek can change currentTime before a single local frame plays.
+            const ranges = video.played;
+            for (let i = 0; i < ranges.length; i++) {
+                if (video.currentTime > ranges.start(i) && video.currentTime <= ranges.end(i) + 0.05) return true;
+            }
+            return false;
+        }
+
+        function reachedEpisodeEnd(video, position) {
+            if (!video.ended || video.seeking || state.isSeeking || state.seekPendingAck || state.switchingMedia) return false;
+            const duration = Number(state.manifest?.episodeDuration || (!state.manifest?.windowOnDemand && video.duration));
+            return Number.isFinite(duration) && duration > 0 && Math.abs(position - duration) <= 0.5;
+        }
 
         function reportPlaybackProgress(force = false) {
             const video = dom.video;
             if (!video || !state.playbackTicket || video.seeking || state.isSeeking || state.seekPendingAck || state.switchingMedia) return;
-            if (state.wpMode) {
-                if (!state.initialPlaybackStarted || isWatchPartySyncHold() || video.readyState < 2) return;
-                // A room seek can change currentTime before a single local frame plays.
-                const ranges = video.played;
-                let played = false;
-                for (let i = 0; i < ranges.length; i++) {
-                    if (video.currentTime > ranges.start(i) && video.currentTime <= ranges.end(i) + 0.05) {
-                        played = true;
-                        break;
-                    }
-                }
-                if (!played || (video.paused && !force && !video.ended)) return;
-            }
+            if (state.wpMode && (!playedLocally(video) || (video.paused && !force && !video.ended))) return;
             const ct = getEpisodeTime();
             if (!Number.isFinite(ct) || ct < 0 || (Number.isFinite(state.pendingPlaybackTarget) && state.pendingStartPosition > 1)) return;
             const now = Date.now();
             const currentFloorSec = Math.floor(ct);
 
-            if (currentFloorSec === lastReportedProgressSec || (!force && now - lastReportedProgressTime < 5000)) return;
+            const completed = reachedEpisodeEnd(video, ct);
+            if (!completed || lastReportedCompletion) {
+                if (currentFloorSec === lastReportedProgressSec || (!force && now - lastReportedProgressTime < 5000)) return;
+            }
 
             // A partial HLS window does not describe the duration of the episode.
             const durationSec = Math.floor(state.manifest?.episodeDuration || (!state.manifest?.windowOnDemand && Number.isFinite(video.duration) ? video.duration : 0));
@@ -3244,11 +3252,13 @@
                 playbackTicket: state.playbackTicket,
                 position: currentFloorSec,
                 duration: durationSec,
+                ...(completed ? { completed: true } : {}),
                 audio: state.selectedAudio || '',
                 subtitle: state.selectedSubtitleTrackId && state.selectedSubtitleTrackId !== 'off' ? state.selectedSubtitleTrackId : ''
             })) {
                 lastReportedProgressTime = now;
                 lastReportedProgressSec = currentFloorSec;
+                lastReportedCompletion = completed;
             }
         }
 
@@ -7489,7 +7499,7 @@
                 format: state.format || 'TV',
                 episodeCount: state.totalEpisodes || 0,
                 autoStart: true,
-                ...EpisodeTimeline.offer(params.get('timeline') === '1'),
+                ...EpisodeTimeline.offer(params.get('timeline') !== '0'),
                 resumePosition: state.initialResumeTime || 0,
                 followRoom: Boolean(state.wpLocked),
                 partyRoomId: state.wpMode ? state.wpRoomId : '',
@@ -7869,7 +7879,7 @@
                 if (getEpisodeTime() + 0.5 < Number(state.manifest?.episodeDuration)) return;
             }
             reportPlaybackProgress(true);
-            if (state.wpMode && state.initialPlaybackStarted && !state.isSeeking && !isWatchPartySyncHold()) {
+            if (state.wpMode && reachedEpisodeEnd(dom.video, getEpisodeTime()) && playedLocally(dom.video)) {
                 sendPlayerEvent({ ...partyViewerState(), type: 'anirium:wp:ended' });
             }
         });

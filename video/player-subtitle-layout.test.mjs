@@ -188,6 +188,19 @@ test("only a local played range contributes progress, including after a late joi
   assert.equal(sent[0].action, "progress");
   assert.equal(sent[0].progressTarget, "site");
   assert.equal(sent[0].completed, undefined);
+  video.ended = true;
+  report(true);
+  assert.equal(sent.length, 1, "ending an intermediate HLS window does not finish an episode");
+  state.manifest.episodeDuration = 913.82;
+  state.seekPendingAck = true;
+  report(true);
+  assert.equal(sent.length, 1);
+  state.seekPendingAck = false;
+  report(true);
+  report(true);
+  assert.equal(sent.length, 2, "ending within the same second is counted exactly once");
+  assert.equal(sent[1].completed, true);
+  assert.equal(sent[1].duration, 913);
 });
 
 test("party samples only a paused, decoded frame after the seek completes", () => {
