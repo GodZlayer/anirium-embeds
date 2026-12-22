@@ -3236,6 +3236,7 @@
         }
 
         function reachedEpisodeEnd(video, position) {
+            if (!serviceWs || serviceWs.readyState !== WebSocket.OPEN) return false;
             if (!video.ended || video.seeking || state.isSeeking || state.seekPendingAck || state.switchingMedia) return false;
             const duration = Number(state.manifest?.episodeDuration || (!state.manifest?.windowOnDemand && video.duration));
             return Number.isFinite(duration) && duration > 0 && Math.abs(position - duration) <= 0.5;
@@ -3243,7 +3244,7 @@
 
         function reportPlaybackProgress(force = false) {
             const video = dom.video;
-            if (!video || !state.playbackTicket || video.seeking || state.isSeeking || state.seekPendingAck || state.switchingMedia) return;
+            if (!video || !state.playbackTicket || !serviceWs || serviceWs.readyState !== WebSocket.OPEN || video.seeking || state.isSeeking || state.seekPendingAck || state.switchingMedia) return;
             if (state.wpMode && (!playedLocally(video) || (video.paused && !force && !video.ended))) return;
             const ct = getEpisodeTime();
             if (!Number.isFinite(ct) || ct < 0 || (Number.isFinite(state.pendingPlaybackTarget) && state.pendingStartPosition > 1)) return;
@@ -5821,7 +5822,7 @@
                         const rev = scalar(data.rev, 1);
                         if (rev <= revision) return;
                         if (rev !== revision + 1 || (rev > 1 && scalar(data.baseRev) !== revision) ||
-                            (rev === 1) !== (event === 'timeline_ready') || pending.size >= 64) { resync(); return; }
+                            (rev === 1) !== (event === 'timeline_ready') || pending.size >= 128) { resync(); return; }
                         revision = rev;
                         const item = { done: false, entry: null, init: null, media: null, submitted: false };
                         pending.set(rev, item);
@@ -5874,14 +5875,69 @@
                         item.media = data;
                         item.submitted = true;
                         const size = data.byteLength + (item.init?.byteLength || 0);
-                        lane.tail = lane.tail.then(() => commit(lane, item, epoch)).then(() => {
-                            if (!valid(epoch)) return;
-                            bytes -= size;
-                            item.init = item.media = null;
-                            complete(rev, epoch);
-                        }).catch(err => {
-                            if (valid(epoch)) fallback(['quota', 'clock', 'codec', 'invalid_media'].includes(err.message) ? err.message : 'append');
-                        });
+                        if (!lane.queue) lane.queue = [];
+                        lane.queue.push({ rev, item, size });
+                        if (!lane.draining) {
+                            lane.draining = true;
+                            lane.tail = lane.tail.then(async () => {
+                                try {
+                                    while (lane.queue.length && valid(epoch)) {
+                                        const first = lane.queue.shift();
+                                        const batch = [first];
+                                        if (!first.item.init && !lane.replaceAudio && first.item.media) {
+                                            let mergedBytes = first.item.media.byteLength;
+                                            const firstEntry = first.item.entry;
+                                            while (lane.queue.length && mergedBytes < 16 * 1024 * 1024) {
+                                                const next = lane.queue[0];
+                                                const ne = next.item.entry;
+                                                if (next.item.init || !next.item.media || ne.initId !== firstEntry.initId ||
+                                                    ne.offsetUs !== firstEntry.offsetUs || ne.codec !== firstEntry.codec ||
+                                                    ne.rendition !== firstEntry.rendition) break;
+                                                const prevEnd = scalar(batch[batch.length - 1].item.entry.endUs, 0, maxUs);
+                                                const nextStart = scalar(ne.startUs, -maxUs, maxUs);
+                                                if (Math.abs(nextStart - prevEnd) > 1) break;
+                                                if (mergedBytes + next.item.media.byteLength > 16 * 1024 * 1024) break;
+                                                batch.push(lane.queue.shift());
+                                                mergedBytes += next.item.media.byteLength;
+                                            }
+                                            if (batch.length > 1) {
+                                                const merged = new Uint8Array(mergedBytes);
+                                                let offset = 0;
+                                                for (const b of batch) {
+                                                    merged.set(b.item.media, offset);
+                                                    offset += b.item.media.byteLength;
+                                                }
+                                                const synthetic = {
+                                                    entry: {
+                                                        ...firstEntry,
+                                                        endUs: batch[batch.length - 1].item.entry.endUs
+                                                    },
+                                                    init: null,
+                                                    media: merged
+                                                };
+                                                await commit(lane, synthetic, epoch);
+                                            } else {
+                                                await commit(lane, first.item, epoch);
+                                            }
+                                        } else {
+                                            await commit(lane, first.item, epoch);
+                                        }
+                                        if (!valid(epoch)) return;
+                                        for (const b of batch) {
+                                            bytes -= b.size;
+                                            b.item.init = b.item.media = null;
+                                            complete(b.rev, epoch);
+                                        }
+                                    }
+                                } finally {
+                                    lane.draining = false;
+                                }
+                            }).catch(err => {
+                                if (lane.queue) lane.queue.length = 0;
+                                lane.draining = false;
+                                if (valid(epoch)) fallback(['quota', 'clock', 'codec', 'invalid_media'].includes(err.message) ? err.message : 'append');
+                            });
+                        }
                     } catch { fallback('invalid_media'); }
                 }
                 on(video, 'error', () => fallback('decoder'));
@@ -7310,6 +7366,8 @@
                         }
                         if (!wsIntentionalClose) {
                             if (state.timeline && state.playbackTicket) {
+                                const position = getEpisodeTime();
+                                if (Number.isFinite(position) && position > 0) state.initialResumeTime = position;
                                 state.timeline.disconnected();
                                 scheduleServiceReconnect();
                                 return;
