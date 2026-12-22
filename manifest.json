@@ -1,7 +1,7 @@
 {
   "id": "anirium-embeds",
   "name": "Anirium External Media Embeds (Player Pro & Manga Reader Pro)",
-  "version": "3.0.3",
+  "version": "3.0.10",
   "repository": "https://github.com/GodZlayer/anirium-embeds",
   "embeds": {
     "video": "https://anirium.com.br/addons/player-pro/index.html",
