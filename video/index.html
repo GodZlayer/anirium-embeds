@@ -5556,7 +5556,7 @@
                         lastStatsAt = now;
                     }
                     send('timeline_ack', {
-                        rev: String(applied), positionUs: us(at), bufferUs: us(Math.min(120, bufferedAt(video.buffered, at))),
+                        rev: String(applied), positionUs: us(at), bufferUs: us(bufferedAt(video.buffered, at)),
                         paused: video.paused ? '1' : '0', presented: height ? '1' : '0', height: String(height),
                         frames: String(frames), dropped: String(dropped), driftUs: String(driftUs), smooth,
                         receivedBytes: String(received), appendedBytes: String(appended), appended: appended > appendedAtStart ? '1' : '0',
