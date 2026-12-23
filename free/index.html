@@ -1,0 +1,1058 @@
+<!DOCTYPE html>
+<!-- anirium-player-contract:2 -->
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+    <title>Anirium Free Player — Web Peers</title>
+    <style>
+        :root {
+            --bg: #07080C;
+            --surface: #0E1118;
+            --raised: #161B26;
+            --border: rgba(255, 255, 255, 0.12);
+            --border-hover: rgba(255, 199, 102, 0.55);
+            --accent: #FFC766;
+            --accent-glow: rgba(255, 199, 102, 0.25);
+            --ok: #10B981;
+            --warn: #F59E0B;
+            --err: #EF4444;
+            --text: #FFF9F0;
+            --muted: #94A3B8;
+            --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+            --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: var(--bg);
+            color: var(--text);
+            font-family: var(--font-sans);
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        .mono { font-family: var(--font-mono); }
+
+        #player-root {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            background: #000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            background: #000;
+            display: block;
+        }
+
+        .top-bar {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            padding: 12px 16px 26px;
+            background: linear-gradient(180deg, rgba(0, 0, 0, 0.88) 0%, rgba(0, 0, 0, 0.35) 65%, transparent 100%);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            z-index: 25;
+            pointer-events: none;
+        }
+
+        .top-meta, .top-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            min-width: 0;
+            pointer-events: auto;
+        }
+
+        .badge-free {
+            background: var(--accent);
+            color: #0B0B0D;
+            font-size: 10px;
+            font-weight: 900;
+            letter-spacing: 0.6px;
+            text-transform: uppercase;
+            padding: 4px 9px;
+            border-radius: 7px;
+            flex-shrink: 0;
+        }
+
+        .badge-pill {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid var(--border);
+            color: var(--text);
+            font-size: 10px;
+            font-weight: 700;
+            padding: 4px 9px;
+            border-radius: 999px;
+            flex-shrink: 0;
+        }
+
+        .badge-pill.ok {
+            background: rgba(16, 185, 129, 0.16);
+            border-color: rgba(16, 185, 129, 0.4);
+            color: #6EE7B7;
+        }
+
+        .badge-pill.warn {
+            background: rgba(245, 158, 11, 0.16);
+            border-color: rgba(245, 158, 11, 0.4);
+            color: #FCD34D;
+        }
+
+        .badge-pill.err {
+            background: rgba(239, 68, 68, 0.16);
+            border-color: rgba(239, 68, 68, 0.4);
+            color: #FCA5A5;
+        }
+
+        .title-text {
+            font-size: 13px;
+            font-weight: 700;
+            color: var(--text);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8);
+        }
+
+        .hud-stats {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 11px;
+            color: var(--muted);
+            background: rgba(14, 17, 24, 0.8);
+            border: 1px solid var(--border);
+            border-radius: 999px;
+            padding: 5px 10px;
+            backdrop-filter: blur(8px);
+            flex-shrink: 0;
+        }
+
+        .hud-stats strong { color: var(--text); font-weight: 700; }
+
+        .overlay {
+            position: absolute;
+            inset: 0;
+            z-index: 20;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 56px 20px 20px;
+            background: radial-gradient(circle at center, rgba(14, 17, 24, 0.86) 0%, rgba(7, 8, 12, 0.97) 100%);
+            transition: opacity 0.22s ease;
+        }
+
+        .overlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .click-stage {
+            cursor: pointer;
+            text-align: center;
+        }
+
+        .click-stage:hover .play-orb {
+            transform: scale(1.06);
+            border-color: var(--accent);
+            box-shadow: 0 0 0 8px rgba(255, 199, 102, 0.14);
+        }
+
+        .play-orb {
+            width: 74px;
+            height: 74px;
+            border-radius: 999px;
+            background: rgba(255, 199, 102, 0.14);
+            border: 2px solid rgba(255, 199, 102, 0.55);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto 16px;
+            color: var(--accent);
+            font-size: 26px;
+            transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+        }
+
+        .card {
+            width: 100%;
+            max-width: 620px;
+            max-height: 100%;
+            display: flex;
+            flex-direction: column;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+            overflow: hidden;
+        }
+
+        .card-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+
+        .card h1 {
+            font-size: 16px;
+            font-weight: 800;
+            color: var(--text);
+        }
+
+        .card p {
+            font-size: 12px;
+            line-height: 1.5;
+            color: var(--muted);
+            margin-bottom: 12px;
+        }
+
+        .spinner {
+            width: 16px;
+            height: 16px;
+            border: 2px solid rgba(255, 199, 102, 0.25);
+            border-top-color: var(--accent);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+            flex-shrink: 0;
+        }
+
+        .spinner-lg {
+            width: 38px;
+            height: 38px;
+            border-width: 3px;
+            margin: 0 auto 12px;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .source-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            overflow-y: auto;
+            min-height: 0;
+            max-height: 290px;
+            padding-right: 4px;
+            margin-bottom: 12px;
+        }
+
+        .source-item {
+            width: 100%;
+            text-align: left;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 11px 13px;
+            border-radius: 12px;
+            background: var(--raised);
+            border: 1px solid var(--border);
+            color: var(--text);
+            cursor: pointer;
+            transition: border-color 0.16s ease, background 0.16s ease, transform 0.12s ease;
+        }
+
+        .source-item:hover:not(:disabled) {
+            border-color: var(--accent);
+            background: rgba(255, 199, 102, 0.08);
+            transform: translateY(-1px);
+        }
+
+        .source-item:disabled {
+            opacity: 0.52;
+            cursor: not-allowed;
+        }
+
+        .source-main {
+            min-width: 0;
+            flex: 1;
+        }
+
+        .source-name {
+            font-size: 12px;
+            font-weight: 700;
+            color: var(--text);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            margin-bottom: 3px;
+        }
+
+        .source-meta {
+            font-size: 11px;
+            color: var(--muted);
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .source-status {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-shrink: 0;
+            font-size: 11px;
+            font-weight: 700;
+        }
+
+        .magnet-form {
+            display: flex;
+            gap: 8px;
+            margin-top: 4px;
+        }
+
+        .magnet-input {
+            flex: 1;
+            min-width: 0;
+            background: var(--raised);
+            border: 1px solid var(--border);
+            color: var(--text);
+            border-radius: 10px;
+            padding: 9px 12px;
+            font-size: 12px;
+            outline: none;
+            transition: border-color 0.18s ease;
+        }
+
+        .magnet-input:focus { border-color: var(--accent); }
+
+        .btn {
+            background: var(--accent);
+            color: #0B0B0D;
+            border: 1px solid transparent;
+            border-radius: 10px;
+            padding: 8px 14px;
+            font-size: 12px;
+            font-weight: 800;
+            cursor: pointer;
+            transition: filter 0.16s ease, transform 0.12s ease, border-color 0.16s ease;
+            flex-shrink: 0;
+        }
+
+        .btn:hover:not(:disabled) {
+            filter: brightness(1.08);
+            transform: translateY(-1px);
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .btn-secondary {
+            background: rgba(22, 27, 38, 0.88);
+            color: var(--text);
+            border-color: var(--border);
+        }
+
+        .btn-secondary:hover:not(:disabled) {
+            border-color: var(--border-hover);
+            color: var(--accent);
+        }
+
+        .btn-sm {
+            padding: 5px 10px;
+            font-size: 11px;
+            border-radius: 8px;
+        }
+
+        .progress-track {
+            width: 100%;
+            height: 6px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.08);
+            overflow: hidden;
+            margin: 12px 0 8px;
+        }
+
+        .progress-fill {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #F59E0B, var(--accent));
+            transition: width 0.2s ease;
+        }
+
+        .note-box {
+            margin-top: 10px;
+            padding: 9px 11px;
+            border-radius: 10px;
+            background: rgba(245, 158, 11, 0.1);
+            border: 1px solid rgba(245, 158, 11, 0.3);
+            color: #FDE68A;
+            font-size: 11px;
+            line-height: 1.45;
+            text-align: left;
+        }
+
+        .note-box.error {
+            background: rgba(239, 68, 68, 0.1);
+            border-color: rgba(239, 68, 68, 0.35);
+            color: #FCA5A5;
+        }
+
+        .stats-row {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 8px;
+            font-size: 11px;
+            color: var(--muted);
+        }
+
+        .stats-row strong { color: var(--text); }
+    </style>
+</head>
+<body>
+    <div id="player-root">
+        <video id="video" controls playsinline preload="auto"></video>
+
+        <div class="top-bar">
+            <div class="top-meta">
+                <span class="badge-free">Free · Web Peers</span>
+                <span class="badge-pill" id="status-pill">Pronto</span>
+                <span class="title-text" id="title-text">Anirium Free Player</span>
+            </div>
+            <div class="top-actions">
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-back-list" style="display:none;">
+                    Voltar para lista
+                </button>
+                <div class="hud-stats mono" id="hud-stats" style="display:none;">
+                    <span>Peers: <strong id="hud-peers">0</strong></span>
+                    <span>·</span>
+                    <span>DL: <strong id="hud-speed">0 KB/s</strong></span>
+                    <span>·</span>
+                    <span>Buf: <strong id="hud-progress">0%</strong></span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Estado 1: Clique na tela para buscar -->
+        <div class="overlay click-stage" id="overlay-idle">
+            <div class="play-orb">▶</div>
+            <h1 id="idle-title" style="font-size:18px;font-weight:800;margin-bottom:6px;">Clique na tela para buscar fontes</h1>
+            <p style="font-size:13px;color:var(--muted);max-width:460px;line-height:1.5;">
+                O Free Player consulta os addons, valida quais fontes têm <strong>web peers (WebRTC)</strong> e reproduz <strong>1 magnet</strong> por vez direto no navegador.
+            </p>
+        </div>
+
+        <!-- Estado 2: Lista de fontes validadas -->
+        <div class="overlay hidden" id="overlay-list">
+            <div class="card">
+                <div class="card-header">
+                    <h1 id="list-title">Fontes disponíveis (Web Peers)</h1>
+                    <button type="button" class="btn btn-secondary btn-sm" id="btn-rescan">Buscar novamente</button>
+                </div>
+                <p id="list-subtitle">Apenas itens validados com web peers ativos podem ser clicados.</p>
+
+                <div class="source-list" id="source-list"></div>
+
+                <form class="magnet-form" id="magnet-form">
+                    <input
+                        id="magnet-input"
+                        class="magnet-input mono"
+                        type="text"
+                        placeholder="Ou cole 1 magnet:?xt=urn:btih:... para validar"
+                        autocomplete="off"
+                        spellcheck="false"
+                    >
+                    <button type="submit" class="btn">Validar</button>
+                </form>
+
+                <div class="note-box" id="list-note" style="display:none;"></div>
+            </div>
+        </div>
+
+        <!-- Estado 3: Buffering do magnet escolhido -->
+        <div class="overlay hidden" id="overlay-buffer">
+            <div class="card" style="max-width:460px;text-align:center;">
+                <div class="spinner spinner-lg" id="buffer-spinner"></div>
+                <h1 id="buffer-title">Conectando aos Web Peers...</h1>
+                <p id="buffer-desc">Aguardando metadados e peers WebRTC para iniciar a reprodução sequencial.</p>
+                <div class="progress-track">
+                    <div class="progress-fill" id="progress-fill"></div>
+                </div>
+                <div class="stats-row mono">
+                    <span>Web Peers: <strong id="stat-peers">0</strong></span>
+                    <span>Velocidade: <strong id="stat-speed">0 KB/s</strong></span>
+                    <span>Progresso: <strong id="stat-progress">0%</strong></span>
+                </div>
+                <div class="note-box" id="buffer-note" style="display:none;"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/webtorrent@2.5.10/dist/webtorrent.min.js"></script>
+    <script>
+        (function () {
+            'use strict';
+
+            const WEB_TRACKERS = [
+                'wss://tracker.openwebtorrent.com',
+                'wss://tracker.btorrent.xyz',
+                'wss://tracker.fastcast.nz',
+                'wss://tracker.webtorrent.dev'
+            ];
+
+            const PLAYABLE_EXT = /\.(mp4|m4v|webm|ogv|ogg|mkv|mov)$/i;
+            const PROBE_TIMEOUT_MS = 9000;
+            const PLAY_PEER_TIMEOUT_MS = 20000;
+            const MAX_CANDIDATES = 10;
+
+            const params = new URLSearchParams(window.location.search);
+            const meta = {
+                magnet: (params.get('magnet') || '').trim(),
+                title: (params.get('title') || '').trim(),
+                titleEnglish: (params.get('titleEnglish') || '').trim(),
+                titleRomaji: (params.get('titleRomaji') || '').trim(),
+                ep: Number(params.get('ep') || 1) || 1,
+                season: Number(params.get('season') || 1) || 1,
+                malId: Number(params.get('malId') || 0) || 0,
+                imdbId: (params.get('imdbId') || '').trim(),
+                fileIndex: params.has('fileIndex') ? Number(params.get('fileIndex')) : null,
+                addons: parseAddonsParam(params.get('addons'))
+            };
+
+            const videoEl = document.getElementById('video');
+            const overlayIdle = document.getElementById('overlay-idle');
+            const overlayList = document.getElementById('overlay-list');
+            const overlayBuffer = document.getElementById('overlay-buffer');
+            const statusPill = document.getElementById('status-pill');
+            const titleText = document.getElementById('title-text');
+            const btnBackList = document.getElementById('btn-back-list');
+            const btnRescan = document.getElementById('btn-rescan');
+            const hudStats = document.getElementById('hud-stats');
+            const hudPeers = document.getElementById('hud-peers');
+            const hudSpeed = document.getElementById('hud-speed');
+            const hudProgress = document.getElementById('hud-progress');
+            const sourceListEl = document.getElementById('source-list');
+            const listSubtitle = document.getElementById('list-subtitle');
+            const listNote = document.getElementById('list-note');
+            const magnetForm = document.getElementById('magnet-form');
+            const magnetInput = document.getElementById('magnet-input');
+            const bufferTitle = document.getElementById('buffer-title');
+            const bufferDesc = document.getElementById('buffer-desc');
+            const bufferSpinner = document.getElementById('buffer-spinner');
+            const bufferNote = document.getElementById('buffer-note');
+            const progressFill = document.getElementById('progress-fill');
+            const statPeers = document.getElementById('stat-peers');
+            const statSpeed = document.getElementById('stat-speed');
+            const statProgress = document.getElementById('stat-progress');
+
+            let client = null;
+            let activeTorrent = null;
+            let probeTorrents = [];
+            let statsTimer = null;
+            let peerTimeout = null;
+            let candidates = [];
+            let scanGeneration = 0;
+
+            function parseAddonsParam(raw) {
+                if (!raw) return [];
+                try {
+                    const parsed = JSON.parse(raw);
+                    return Array.isArray(parsed) ? parsed.filter(u => typeof u === 'string' && /^https?:\/\//i.test(u)) : [];
+                } catch {
+                    return raw.split(',').map(s => s.trim()).filter(u => /^https?:\/\//i.test(u));
+                }
+            }
+
+            function formatSpeed(bytesPerSec) {
+                if (!bytesPerSec || bytesPerSec <= 0) return '0 KB/s';
+                if (bytesPerSec >= 1024 * 1024) {
+                    return (bytesPerSec / (1024 * 1024)).toFixed(2) + ' MB/s';
+                }
+                return Math.round(bytesPerSec / 1024) + ' KB/s';
+            }
+
+            function setTitle() {
+                const name = meta.title || meta.titleEnglish || meta.titleRomaji || 'Anirium Free Player';
+                titleText.textContent = meta.ep ? (name + ' — EP ' + meta.ep) : name;
+            }
+
+            function setPill(label, kind) {
+                statusPill.textContent = label;
+                statusPill.className = 'badge-pill' + (kind ? (' ' + kind) : '');
+            }
+
+            function showOverlay(which) {
+                overlayIdle.classList.toggle('hidden', which !== 'idle');
+                overlayList.classList.toggle('hidden', which !== 'list');
+                overlayBuffer.classList.toggle('hidden', which !== 'buffer');
+            }
+
+            function showNote(el, msg, isError) {
+                if (!msg) {
+                    el.style.display = 'none';
+                    el.textContent = '';
+                    return;
+                }
+                el.className = 'note-box' + (isError ? ' error' : '');
+                el.textContent = msg;
+                el.style.display = 'block';
+            }
+
+            function updateStats(peers, speed, progressPct) {
+                const speedLabel = formatSpeed(speed);
+                const pct = Math.max(0, Math.min(100, Math.round(progressPct)));
+                hudPeers.textContent = String(peers);
+                hudSpeed.textContent = speedLabel;
+                hudProgress.textContent = pct + '%';
+                statPeers.textContent = String(peers);
+                statSpeed.textContent = speedLabel;
+                statProgress.textContent = pct + '%';
+                progressFill.style.width = pct + '%';
+            }
+
+            function ensureWebTrackers(magnetUri) {
+                let out = magnetUri.trim();
+                for (const tr of WEB_TRACKERS) {
+                    if (!out.includes(encodeURIComponent(tr)) && !out.includes(tr)) {
+                        out += '&tr=' + encodeURIComponent(tr);
+                    }
+                }
+                return out;
+            }
+
+            function infoHashFromMagnet(magnetUri) {
+                const m = magnetUri.match(/xt=urn:btih:([a-fA-F0-9]{40}|[A-Za-z2-7]{32})/);
+                return m ? m[1].toLowerCase() : '';
+            }
+
+            function ensureClient() {
+                if (client) return client;
+                if (typeof window.WebTorrent !== 'function') {
+                    throw new Error('Biblioteca WebTorrent indisponível no navegador.');
+                }
+                client = new window.WebTorrent({
+                    dht: false,
+                    lsd: false,
+                    utPex: false,
+                    tracker: { announce: WEB_TRACKERS }
+                });
+                return client;
+            }
+
+            function destroyProbes() {
+                scanGeneration += 1;
+                const list = probeTorrents.splice(0, probeTorrents.length);
+                list.forEach(t => {
+                    try { t.destroy({ destroyStore: true }); } catch {}
+                });
+            }
+
+            function stopPlayback() {
+                if (statsTimer) {
+                    clearInterval(statsTimer);
+                    statsTimer = null;
+                }
+                if (peerTimeout) {
+                    clearTimeout(peerTimeout);
+                    peerTimeout = null;
+                }
+                videoEl.pause();
+                videoEl.removeAttribute('src');
+                videoEl.load();
+                hudStats.style.display = 'none';
+                btnBackList.style.display = 'none';
+                if (activeTorrent) {
+                    try { activeTorrent.destroy({ destroyStore: true }); } catch {}
+                    activeTorrent = null;
+                }
+                updateStats(0, 0, 0);
+            }
+
+            function normalizeAddonStreamUrl(baseUrl) {
+                const clean = baseUrl.replace(/\/manifest\.json$/i, '').replace(/\/+$/, '');
+                if (meta.imdbId) {
+                    return clean + '/stream/series/' + encodeURIComponent(meta.imdbId + ':' + meta.season + ':' + meta.ep) + '.json';
+                }
+                if (meta.malId > 0) {
+                    return clean + '/stream/series/' + encodeURIComponent('kitsu:' + meta.malId + ':' + meta.ep) + '.json';
+                }
+                return null;
+            }
+
+            async function fetchStreamsFromAddons() {
+                const urls = [];
+                for (const addon of meta.addons) {
+                    const streamUrl = normalizeAddonStreamUrl(addon);
+                    if (streamUrl) urls.push({ addon, streamUrl });
+                }
+
+                // Default public Stremio-compatible anime addon endpoint when none provided
+                if (!urls.length && meta.imdbId) {
+                    urls.push({
+                        addon: 'Torrentio (Web)',
+                        streamUrl: 'https://torrentio.strem.fun/stream/series/' + encodeURIComponent(meta.imdbId + ':' + meta.season + ':' + meta.ep) + '.json'
+                    });
+                }
+
+                const found = [];
+                const seen = new Set();
+
+                await Promise.allSettled(urls.map(async ({ addon, streamUrl }) => {
+                    const res = await fetch(streamUrl, { mode: 'cors' });
+                    if (!res.ok) return;
+                    const json = await res.json();
+                    const streams = Array.isArray(json && json.streams) ? json.streams : [];
+                    for (const s of streams) {
+                        const ih = (s && typeof s.infoHash === 'string') ? s.infoHash.trim().toLowerCase() : '';
+                        const magnet = ih
+                            ? ('magnet:?xt=urn:btih:' + ih + '&dn=' + encodeURIComponent(s.title || s.name || meta.title || 'video'))
+                            : (typeof (s && s.magnet) === 'string' ? s.magnet.trim() : '');
+                        if (!magnet || !magnet.startsWith('magnet:?')) continue;
+                        const key = infoHashFromMagnet(magnet) || magnet;
+                        if (seen.has(key)) continue;
+                        seen.add(key);
+                        found.push({
+                            id: key,
+                            name: String((s.title || s.name || 'Stream').split('\n')[0]).slice(0, 120),
+                            source: String(addon).replace(/^https?:\/\//i, '').split('/')[0],
+                            magnet,
+                            fileIndex: typeof s.fileIdx === 'number' ? s.fileIdx : null,
+                            status: 'pending',
+                            peers: 0
+                        });
+                    }
+                }));
+
+                return found.slice(0, MAX_CANDIDATES);
+            }
+
+            function renderSourceList() {
+                sourceListEl.innerHTML = '';
+                candidates.forEach((item) => {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'source-item';
+                    btn.disabled = item.status !== 'valid';
+
+                    const main = document.createElement('div');
+                    main.className = 'source-main';
+                    const nameEl = document.createElement('div');
+                    nameEl.className = 'source-name';
+                    nameEl.textContent = item.name;
+                    const metaEl = document.createElement('div');
+                    metaEl.className = 'source-meta mono';
+                    metaEl.textContent = 'Addon: ' + item.source;
+                    main.appendChild(nameEl);
+                    main.appendChild(metaEl);
+
+                    const statusEl = document.createElement('div');
+                    statusEl.className = 'source-status';
+                    if (item.status === 'pending' || item.status === 'checking') {
+                        const sp = document.createElement('span');
+                        sp.className = 'spinner';
+                        statusEl.appendChild(sp);
+                        const lbl = document.createElement('span');
+                        lbl.textContent = 'Validando...';
+                        lbl.style.color = 'var(--muted)';
+                        statusEl.appendChild(lbl);
+                    } else if (item.status === 'valid') {
+                        const pill = document.createElement('span');
+                        pill.className = 'badge-pill ok';
+                        pill.textContent = 'Validado · ' + item.peers + ' web peer' + (item.peers === 1 ? '' : 's');
+                        statusEl.appendChild(pill);
+                    } else {
+                        const pill = document.createElement('span');
+                        pill.className = 'badge-pill err';
+                        pill.textContent = 'Sem web peers';
+                        statusEl.appendChild(pill);
+                    }
+
+                    btn.appendChild(main);
+                    btn.appendChild(statusEl);
+                    if (item.status === 'valid') {
+                        btn.addEventListener('click', () => playValidatedCandidate(item));
+                    }
+                    sourceListEl.appendChild(btn);
+                });
+            }
+
+            function validateCandidate(item, gen) {
+                if (gen !== scanGeneration) return;
+                let wt;
+                try {
+                    wt = ensureClient();
+                } catch (err) {
+                    item.status = 'invalid';
+                    showNote(listNote, err.message || 'WebTorrent indisponível.', true);
+                    renderSourceList();
+                    return;
+                }
+
+                item.status = 'checking';
+                renderSourceList();
+
+                const magnetWithTrackers = ensureWebTrackers(item.magnet);
+                let finished = false;
+                let torrent = null;
+
+                const finish = (valid, peers) => {
+                    if (finished || gen !== scanGeneration) return;
+                    finished = true;
+                    item.status = valid ? 'valid' : 'invalid';
+                    item.peers = peers || 0;
+                    if (torrent) {
+                        const idx = probeTorrents.indexOf(torrent);
+                        if (idx >= 0) probeTorrents.splice(idx, 1);
+                        try { torrent.destroy({ destroyStore: true }); } catch {}
+                    }
+                    renderSourceList();
+                };
+
+                const timer = setTimeout(() => {
+                    const count = torrent ? (torrent.numPeers || 0) : 0;
+                    finish(count > 0, count);
+                }, PROBE_TIMEOUT_MS);
+
+                try {
+                    torrent = wt.add(magnetWithTrackers, { announce: WEB_TRACKERS }, () => {
+                        if (torrent.numPeers > 0) {
+                            clearTimeout(timer);
+                            finish(true, torrent.numPeers);
+                        }
+                    });
+                    probeTorrents.push(torrent);
+                    torrent.on('wire', () => {
+                        if (torrent.numPeers > 0) {
+                            clearTimeout(timer);
+                            finish(true, torrent.numPeers);
+                        }
+                    });
+                    torrent.on('error', () => {
+                        clearTimeout(timer);
+                        finish(false, 0);
+                    });
+                } catch {
+                    clearTimeout(timer);
+                    finish(false, 0);
+                }
+            }
+
+            async function startSearch() {
+                stopPlayback();
+                destroyProbes();
+                showNote(listNote, '');
+                showOverlay('list');
+                setPill('Buscando addons...', 'warn');
+                listSubtitle.textContent = 'Buscando fontes nos addons e validando web peers (WebRTC)...';
+                sourceListEl.innerHTML = '';
+
+                const gen = scanGeneration;
+                let found = [];
+                try {
+                    found = await fetchStreamsFromAddons();
+                } catch {
+                    found = [];
+                }
+
+                if (gen !== scanGeneration) return;
+
+                if (!found.length) {
+                    candidates = [];
+                    setPill('Sem resultados', 'warn');
+                    listSubtitle.textContent = 'Nenhuma fonte compatível retornou dos addons. Você pode colar 1 magnet abaixo para validar web peers.';
+                    showNote(listNote, 'Dica: configure addons compatíveis ou cole um link magnet para validar diretamente.', false);
+                    return;
+                }
+
+                candidates = found;
+                setPill('Validando web peers...', 'warn');
+                listSubtitle.textContent = 'Apenas fontes validadas com web peers ficam clicáveis.';
+                renderSourceList();
+                candidates.forEach(item => validateCandidate(item, gen));
+            }
+
+            function pickVideoFile(torrent, preferredIndex) {
+                const files = torrent.files || [];
+                if (!files.length) return null;
+                if (preferredIndex !== null && Number.isInteger(preferredIndex) && files[preferredIndex]) {
+                    return files[preferredIndex];
+                }
+                const playable = files.filter(f => PLAYABLE_EXT.test(f.name || ''));
+                const pool = playable.length ? playable : files;
+                return pool.reduce((best, cur) => (!best || cur.length > best.length ? cur : best), null);
+            }
+
+            function playValidatedCandidate(item) {
+                destroyProbes();
+                stopPlayback();
+                showNote(bufferNote, '');
+                showOverlay('buffer');
+                bufferSpinner.style.display = 'block';
+                bufferTitle.textContent = 'Conectando ao magnet validado...';
+                bufferDesc.textContent = item.name;
+                btnBackList.style.display = 'inline-block';
+                hudStats.style.display = 'flex';
+                setPill('Buffering...', 'warn');
+
+                let wt;
+                try {
+                    wt = ensureClient();
+                } catch (err) {
+                    bufferSpinner.style.display = 'none';
+                    setPill('Erro', 'err');
+                    showNote(bufferNote, err.message || 'Falha ao iniciar WebTorrent.', true);
+                    return;
+                }
+
+                peerTimeout = setTimeout(() => {
+                    if (activeTorrent && activeTorrent.numPeers === 0 && !activeTorrent.progress) {
+                        setPill('Sem web peers', 'warn');
+                        showNote(
+                            bufferNote,
+                            'O peer não respondeu após 20s. Volte à lista para escolher outra fonte validada ou use o Anirium+ com o Service para peers BitTorrent completos.',
+                            false
+                        );
+                    }
+                }, PLAY_PEER_TIMEOUT_MS);
+
+                activeTorrent = wt.add(ensureWebTrackers(item.magnet), { announce: WEB_TRACKERS }, (torrent) => {
+                    const file = pickVideoFile(torrent, item.fileIndex);
+                    if (!file) {
+                        bufferSpinner.style.display = 'none';
+                        setPill('Sem vídeo', 'err');
+                        showNote(bufferNote, 'Nenhum arquivo de vídeo encontrado neste magnet.', true);
+                        return;
+                    }
+
+                    torrent.files.forEach(f => {
+                        if (f !== file && typeof f.deselect === 'function') f.deselect();
+                    });
+                    if (typeof file.select === 'function') file.select();
+
+                    if (/\.mkv$/i.test(file.name || '')) {
+                        showNote(bufferNote, 'Arquivo MKV: navegadores podem não suportar H.265, AC3 ou legendas ASS sem o Service local.', false);
+                    }
+
+                    bufferDesc.textContent = file.name || item.name;
+                    file.renderTo(videoEl, { autoplay: true, controls: true }, (err) => {
+                        if (err) {
+                            bufferSpinner.style.display = 'none';
+                            setPill('Erro de playback', 'err');
+                            showNote(bufferNote, 'Falha ao reproduzir no navegador: ' + (err.message || err), true);
+                        }
+                    });
+
+                    videoEl.addEventListener('canplay', () => {
+                        bufferSpinner.style.display = 'none';
+                        showOverlay('none');
+                        setPill('Reproduzindo', 'ok');
+                    }, { once: true });
+                });
+
+                activeTorrent.on('error', (err) => {
+                    bufferSpinner.style.display = 'none';
+                    setPill('Erro', 'err');
+                    showNote(bufferNote, 'Erro no torrent: ' + (err && err.message ? err.message : String(err)), true);
+                });
+
+                statsTimer = setInterval(() => {
+                    if (!activeTorrent) return;
+                    updateStats(
+                        activeTorrent.numPeers || 0,
+                        activeTorrent.downloadSpeed || 0,
+                        (activeTorrent.progress || 0) * 100
+                    );
+                }, 500);
+            }
+
+            overlayIdle.addEventListener('click', startSearch);
+            btnRescan.addEventListener('click', startSearch);
+            btnBackList.addEventListener('click', () => {
+                stopPlayback();
+                showOverlay('list');
+                setPill('Lista pronta', '');
+            });
+
+            magnetForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const raw = magnetInput.value.trim();
+                if (!raw.startsWith('magnet:?')) {
+                    showNote(listNote, 'Informe um link magnet válido (magnet:?xt=urn:btih:...).', true);
+                    return;
+                }
+                showNote(listNote, '');
+                const id = infoHashFromMagnet(raw) || raw;
+                const item = {
+                    id,
+                    name: 'Magnet manual',
+                    source: 'manual',
+                    magnet: raw,
+                    fileIndex: meta.fileIndex,
+                    status: 'pending',
+                    peers: 0
+                };
+                candidates = [item, ...candidates.filter(c => c.id !== id)].slice(0, MAX_CANDIDATES);
+                renderSourceList();
+                validateCandidate(item, scanGeneration);
+                magnetInput.value = '';
+            });
+
+            window.addEventListener('message', (event) => {
+                const msg = event && event.data;
+                if (!msg || typeof msg !== 'object') return;
+                if (msg.type === 'anirium:load-magnet' && typeof msg.magnet === 'string') {
+                    const item = {
+                        id: infoHashFromMagnet(msg.magnet) || msg.magnet,
+                        name: typeof msg.title === 'string' && msg.title ? msg.title : 'Magnet',
+                        source: 'externo',
+                        magnet: msg.magnet,
+                        fileIndex: Number.isInteger(msg.fileIndex) ? msg.fileIndex : null,
+                        status: 'valid',
+                        peers: 0
+                    };
+                    playValidatedCandidate(item);
+                }
+            });
+
+            window.addEventListener('beforeunload', () => {
+                destroyProbes();
+                stopPlayback();
+            });
+
+            setTitle();
+            if (meta.magnet && meta.magnet.startsWith('magnet:?')) {
+                candidates = [{
+                    id: infoHashFromMagnet(meta.magnet) || meta.magnet,
+                    name: meta.title || 'Magnet',
+                    source: 'url',
+                    magnet: meta.magnet,
+                    fileIndex: meta.fileIndex,
+                    status: 'pending',
+                    peers: 0
+                }];
+                showOverlay('list');
+                renderSourceList();
+                validateCandidate(candidates[0], scanGeneration);
+            } else {
+                showOverlay('idle');
+            }
+        })();
+    </script>
+</body>
+</html>

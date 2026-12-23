@@ -5,6 +5,7 @@
   "repository": "https://github.com/GodZlayer/anirium-embeds",
   "embeds": {
     "video": "https://anirium.com.br/addons/player-pro/index.html",
+    "free": "https://anirium.com.br/addons/player-free/index.html",
     "manga": "https://godzlayer.github.io/anirium-embeds/manga/"
   }
 }
