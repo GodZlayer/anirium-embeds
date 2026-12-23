@@ -3309,6 +3309,10 @@
         }
 
         dom.video.addEventListener('timeupdate', () => {
+            if (!dom.video.paused && dom.video.currentTime > 0.2 && dom.video.readyState >= 3 && !state.switchingAudio) {
+                const _ov = document.getElementById('media-loading-overlay');
+                if (_ov && _ov.style.display !== 'none') setMediaSwitchLoading(false);
+            }
             const ct = getEpisodeTime();
             const dur = getKnownEpisodeDuration();
 
@@ -6559,6 +6563,9 @@
         dom.video.addEventListener('playing', () => {
             evaluatePlaybackProgressGate();
             resetHlsRecoveryAfterProgress();
+            if (!dom.video.paused && dom.video.readyState >= 3 && !state.switchingAudio) {
+                setMediaSwitchLoading(false);
+            }
             if (dom.seekSpinner) dom.seekSpinner.style.display = 'none';
             updateSubtitleCue(getEpisodeTime());
         });
