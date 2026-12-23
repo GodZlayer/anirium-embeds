@@ -3065,7 +3065,7 @@
                 ? state.manifest.episodeDuration
                 : (Number.isFinite(dom.video?.duration) ? dom.video.duration : 0);
             if (!(dur > 0)) return;
-            const bufEnd = getBrowserBufferedEnd();
+            const bufEnd = Math.max(getBrowserBufferedEnd(), Number(state.serverCachedEnd || 0));
             const bufPct = Math.max(0, Math.min(100, (bufEnd / dur) * 100));
             dom.timelineBuffer.style.width = `${bufPct}%`;
         }
@@ -5499,8 +5499,9 @@
             function offer(enabled) {
                 if (!enabled || typeof MediaSource === 'undefined' || typeof MediaSource.isTypeSupported !== 'function') return {};
                 const codecs = [];
-                for (const [track, codec] of [['video', 'avc1.64001f'], ['video', 'hvc1.1.6.L93.B0'], ['video', 'av01.0.05M.08'], ['audio', 'mp4a.40.2'], ['audio', 'opus']]) {
-                    try { mime(track, codec); codecs.push(codec.split('.')[0]); } catch {}
+                // 10-bit tokens let the service copy Main10/AV1 10-bit only when the decoder supports them.
+                for (const [track, codec, token] of [['video', 'avc1.64001f'], ['video', 'hvc1.1.6.L120.90'], ['video', 'hvc1.2.4.L120.90', 'hvc1-10'], ['video', 'av01.0.08M.08'], ['video', 'av01.0.08M.10', 'av01-10'], ['audio', 'mp4a.40.2'], ['audio', 'opus']]) {
+                    try { mime(track, codec); codecs.push(token || codec.split('.')[0]); } catch {}
                 }
                 return codecs.includes('avc1') && codecs.includes('mp4a') ? { timelineModes: [mode], timelineCodecs: codecs } : {};
             }
@@ -7194,8 +7195,11 @@
                                         }
                                     }
                                     if (p.cachedEnd != null) {
-                                        state.serverCachedEnd = Number(p.cachedEnd) || 0;
-                                        updateBufferBar();
+                                        const nextCached = Number(p.cachedEnd) || 0;
+                                        if (nextCached > (state.serverCachedEnd || 0)) {
+                                            state.serverCachedEnd = nextCached;
+                                            updateBufferBar();
+                                        }
                                     }
                                 }
 
@@ -7280,6 +7284,10 @@
                                 } else if (!state.seekPendingAck && p.window && p.window.status === 'ready' && telePlaylist && (!state.currentStreamUrl || state.isSeeking || state.switchingMedia) && windowMatchesPendingSeek(p.window, Number(p.cachedEnd || 0))) {
                                     attachWindowStream(p.window, Number(p.cachedEnd || 0));
                                 }
+                            } else if (msg.event === 'player_state') {
+                                if (payload && typeof applyServicePlayerState === 'function') {
+                                    applyServicePlayerState(payload);
+                                }
                             } else if (msg.event === 'window_ready') {
                                 if (!state.playbackTicket) return;
                                 const p = payload;
@@ -7305,17 +7313,57 @@
                             } else if (msg.event === 'manifest') {
                                 if (!state.playbackTicket) return;
                                 if (msg.payload) {
-                                    const prevKnownDur = Number(state.manifest?.episodeDuration || state._lastKnownDuration || 0);
-                                    state.manifest = msg.payload;
+                                    const prev = state.manifest || {};
+                                    const prevKnownDur = Number(prev.episodeDuration || state._lastKnownDuration || 0);
+                                    const mergeListByKey = (oldArr, newArr) => {
+                                        const a = Array.isArray(oldArr) ? oldArr : [];
+                                        const b = Array.isArray(newArr) ? newArr : [];
+                                        if (a.length === 0) return b.slice();
+                                        if (b.length === 0) return a.slice();
+                                        const map = new Map();
+                                        const keyOf = (item) => {
+                                            if (item && typeof item === 'object') {
+                                                if (item.id) return `id:${item.id}`;
+                                                return `ll:${item.language || ''}|${item.label || item.title || ''}`;
+                                            }
+                                            return `v:${String(item)}`;
+                                        };
+                                        for (const item of a) map.set(keyOf(item), item);
+                                        for (const item of b) {
+                                            const k = keyOf(item);
+                                            const existing = map.get(k);
+                                            if (existing && typeof existing === 'object' && item && typeof item === 'object') {
+                                                map.set(k, { ...existing, ...item });
+                                            } else {
+                                                map.set(k, item);
+                                            }
+                                        }
+                                        return Array.from(map.values());
+                                    };
+                                    const sigOf = (m) => {
+                                        if (!m) return '';
+                                        const q = Array.isArray(m.qualities) ? m.qualities.length : 0;
+                                        const ac = Array.isArray(m.audioChoices) ? m.audioChoices.length : 0;
+                                        const at = Array.isArray(m.audioTracks) ? m.audioTracks.map(x => `${x.id || ''}:${x.status || ''}`).join(',') : '';
+                                        const st = Array.isArray(m.subtitleTracks) ? m.subtitleTracks.map(x => `${x.id || ''}:${x.ready ? 1 : 0}`).join(',') : '';
+                                        return `${q}|${ac}|${at}|${st}`;
+                                    };
+                                    const prevSig = sigOf(prev);
+                                    const merged = { ...prev, ...msg.payload };
+                                    merged.qualities = mergeListByKey(prev.qualities, msg.payload.qualities);
+                                    merged.audioChoices = mergeListByKey(prev.audioChoices, msg.payload.audioChoices);
+                                    merged.audioTracks = mergeListByKey(prev.audioTracks, msg.payload.audioTracks);
+                                    merged.subtitleTracks = mergeListByKey(prev.subtitleTracks, msg.payload.subtitleTracks);
+                                    merged.episodeDuration = Math.max(prevKnownDur, Number(msg.payload.episodeDuration || 0));
+                                    state.manifest = merged;
+                                    const nextSig = sigOf(merged);
+
                                     if (state.manifest.continuousEpisodeStream && state.manifest.masterPlaylistUrl) {
                                         state.manifest.windowOnDemand = false;
                                         if (state.currentStreamUrl !== state.manifest.masterPlaylistUrl) {
                                             state.currentStreamUrl = state.manifest.masterPlaylistUrl;
                                             attachStream(state.manifest.masterPlaylistUrl, state.initialResumeTime || 0, 'CONTÍNUO');
                                         }
-                                    }
-                                    if (!(Number(state.manifest.episodeDuration) > 0) && prevKnownDur > 0) {
-                                        state.manifest.episodeDuration = prevKnownDur;
                                     }
                                     const qualDiskEnd = getDiskCachedEndForQuality(state.selectedQuality);
                                     if (qualDiskEnd > (state.serverCachedEnd || 0)) {
@@ -7332,7 +7380,9 @@
                                         inventoryScanning: msg.payload.inventoryScanning,
                                         peers: msg.payload.peers
                                     });
-                                    syncStreamSelection(false);
+                                    if (prevSig !== nextSig || !state.currentStreamUrl) {
+                                        syncStreamSelection(false);
+                                    }
                                 }
                             } else if (msg.event === 'subtitle_data') {
                                 if (!state.playbackTicket) return;
@@ -8312,7 +8362,16 @@
                                     state.hasResumed = false;
                                 }
                                 const overlay = document.getElementById('central-overlay');
-                                if (overlay) overlay.style.display = 'flex';
+                                if (typeof syncPlayerStateWithService === 'function') {
+                                    syncPlayerStateWithService({
+                                        phase: 'stalled',
+                                        playing: false,
+                                        overlayVisible: true,
+                                        overlayReason: 'Aguardando dados do stream...',
+                                    });
+                                } else if (overlay) {
+                                    overlay.style.display = 'flex';
+                                }
                                 if (typeof setMediaSwitchLoading === 'function') setMediaSwitchLoading(false);
                             } catch {}
                         }, 4000);
@@ -8320,7 +8379,28 @@
                 };
                 v.addEventListener('waiting', armStall);
                 v.addEventListener('stalled', armStall);
-                v.addEventListener('playing', clearStall);
+                v.addEventListener('playing', () => {
+                    clearStall();
+                    if (typeof syncPlayerStateWithService === 'function') {
+                        syncPlayerStateWithService({ phase: 'playing', playing: true, overlayVisible: false, overlayReason: '' });
+                    }
+                });
+                v.addEventListener('pause', () => {
+                    if (v.ended) return;
+                    if (typeof syncPlayerStateWithService === 'function') {
+                        syncPlayerStateWithService({ phase: 'paused', playing: false, overlayVisible: false, overlayReason: '' });
+                    }
+                });
+                v.addEventListener('canplay', () => {
+                    if (typeof syncPlayerStateWithService === 'function') {
+                        syncPlayerStateWithService({ phase: v.paused ? 'ready' : 'playing', playing: !v.paused, overlayVisible: false, overlayReason: '' });
+                    }
+                });
+                v.addEventListener('ended', () => {
+                    if (typeof syncPlayerStateWithService === 'function') {
+                        syncPlayerStateWithService({ phase: 'ended', playing: false, overlayVisible: false, overlayReason: '' });
+                    }
+                });
                 v.addEventListener('seeked', () => {
                     setTimeout(() => {
                         if (!v.paused && !v.ended && typeof reportPlaybackProgress === 'function') {
@@ -8351,14 +8431,102 @@
                             }
                         } catch {}
                         if (bufAhead <= 1) {
-                            const overlay = document.getElementById('central-overlay');
-                            if (overlay) overlay.style.display = 'flex';
+                            if (typeof syncPlayerStateWithService === 'function') {
+                                syncPlayerStateWithService({
+                                    phase: 'error',
+                                    playing: false,
+                                    overlayVisible: true,
+                                    overlayReason: 'Erro de reprodução — tentando recuperar sessão...',
+                                    error: (v.error && v.error.message) ? v.error.message : 'media_error',
+                                });
+                            } else {
+                                const overlay = document.getElementById('central-overlay');
+                                if (overlay) overlay.style.display = 'flex';
+                            }
                         }
                     }
                 });
             };
             if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
             else bind();
+        })();
+    </script>
+
+    <script>
+        (function () {
+            let lastSentKey = '';
+            let lastSentAt = 0;
+
+            window.syncPlayerStateWithService = function (partial) {
+                if (typeof state === 'undefined' || !state.playbackTicket) return;
+                const v = (typeof dom !== 'undefined' && dom.video) ? dom.video : document.getElementById('video-player');
+                const pos = typeof getEpisodeTime === 'function' ? Number(getEpisodeTime() || 0) : Number((v && v.currentTime) || 0);
+                const dur = Number((state.manifest && state.manifest.episodeDuration) || state._lastKnownDuration || (v && isFinite(v.duration) ? v.duration : 0) || 0);
+                let bufEnd = 0;
+                try {
+                    if (typeof getBrowserBufferedEnd === 'function') bufEnd = Number(getBrowserBufferedEnd() || 0);
+                    else if (v && v.buffered && v.buffered.length > 0) bufEnd = Number(v.buffered.end(v.buffered.length - 1) || 0);
+                } catch {}
+                const readyState = v ? Number(v.readyState || 0) : 0;
+                const phase = (partial && partial.phase) || (v && !v.paused && !v.ended ? 'playing' : 'paused');
+                const playing = (partial && typeof partial.playing === 'boolean') ? partial.playing : Boolean(v && !v.paused && !v.ended);
+                const overlayVisible = (partial && typeof partial.overlayVisible === 'boolean') ? partial.overlayVisible : (phase === 'stalled' || phase === 'error' || phase === 'initializing');
+                const overlayReason = (partial && typeof partial.overlayReason === 'string') ? partial.overlayReason : '';
+                const dedupeKey = `${state.playbackTicket}|${phase}|${playing}|${overlayVisible}|${overlayReason}|${Math.floor(pos)}`;
+                const now = Date.now();
+                if (dedupeKey === lastSentKey && (now - lastSentAt) < 1500) return;
+                lastSentKey = dedupeKey;
+                lastSentAt = now;
+
+                const msg = {
+                    action: 'player_state',
+                    playbackTicket: state.playbackTicket,
+                    phase,
+                    playing,
+                    paused: !playing,
+                    position: pos,
+                    duration: dur,
+                    bufferEnd: bufEnd,
+                    readyState,
+                    overlayVisible,
+                    overlayReason,
+                };
+                if (partial && partial.error) msg.error = String(partial.error);
+
+                try {
+                    if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+                        state.ws.send(JSON.stringify(msg));
+                        return;
+                    }
+                } catch {}
+                window.applyServicePlayerState(msg);
+            };
+
+            window.applyServicePlayerState = function (p) {
+                if (!p || typeof state === 'undefined') return;
+                if (p.playbackTicket && state.playbackTicket && p.playbackTicket !== state.playbackTicket) return;
+                const overlay = document.getElementById('central-overlay');
+                const headingEl = document.getElementById('overlay-heading');
+                const statusEl = document.getElementById('overlay-status');
+                const v = (typeof dom !== 'undefined' && dom.video) ? dom.video : document.getElementById('video-player');
+                const shouldHide = (p.overlayVisible === false) ||
+                    ((p.phase === 'playing' || p.phase === 'paused' || p.phase === 'ready' || p.phase === 'ended') && (!v || v.readyState >= 2));
+                if (overlay) {
+                    if (shouldHide) {
+                        overlay.style.display = 'none';
+                    } else {
+                        overlay.style.display = 'flex';
+                        if (headingEl && (p.phase === 'stalled' || p.phase === 'buffering')) {
+                            headingEl.innerText = 'Buffering...';
+                        } else if (headingEl && p.phase === 'error') {
+                            headingEl.innerText = 'Erro de reprodução';
+                        }
+                        if (statusEl && p.overlayReason) {
+                            statusEl.innerText = p.overlayReason;
+                        }
+                    }
+                }
+            };
         })();
     </script>
 
