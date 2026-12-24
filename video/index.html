@@ -3058,13 +3058,35 @@
         function updateBufferBar() {
             if (typeof updateLoadingTimeline === 'function') {
                 const _dur = typeof getKnownEpisodeDuration === 'function' ? getKnownEpisodeDuration() : (state.manifest?.episodeDuration || 1440);
-                updateLoadingTimeline(state.serverCachedEnd || 0, _dur, undefined, '');
+                const _stage = (state.manifest && typeof state.manifest.pipelineStage === 'string') ? state.manifest.pipelineStage : '';
+                updateLoadingTimeline(state.serverCachedEnd || 0, _dur, undefined, _stage);
             }
             if (!dom.timelineBuffer) return;
             const dur = (state.manifest?.episodeDuration && state.manifest.episodeDuration > 0)
                 ? state.manifest.episodeDuration
                 : (Number.isFinite(dom.video?.duration) ? dom.video.duration : 0);
             if (!(dur > 0)) return;
+            const parent = dom.timelineBuffer.parentElement;
+            if (parent && Array.isArray(state.manifest?.downloadedBlocks)) {
+                let container = parent.querySelector('#anirium-block-ranges');
+                if (!container) {
+                    container = document.createElement('div');
+                    container.id = 'anirium-block-ranges';
+                    container.style.cssText = 'position:absolute;inset:0;pointer-events:none;border-radius:inherit;overflow:hidden;z-index:0;';
+                    parent.insertBefore(container, dom.timelineBuffer);
+                }
+                const blocks = state.manifest.downloadedBlocks;
+                const html = blocks.map((b) => {
+                    if (!Array.isArray(b) || b.length < 2) return '';
+                    const s = Math.max(0, Math.min(dur, Number(b[0]) || 0));
+                    const e = Math.max(s, Math.min(dur, Number(b[1]) || 0));
+                    if (!(e > s)) return '';
+                    const leftPct = (s / dur) * 100;
+                    const widthPct = ((e - s) / dur) * 100;
+                    return `<div style="position:absolute;top:0;bottom:0;left:${leftPct.toFixed(2)}%;width:${widthPct.toFixed(2)}%;background:rgba(255,255,255,0.28);"></div>`;
+                }).join('');
+                if (container.innerHTML !== html) container.innerHTML = html;
+            }
             const bufEnd = Math.max(getBrowserBufferedEnd(), Number(state.serverCachedEnd || 0));
             const bufPct = Math.max(0, Math.min(100, (bufEnd / dur) * 100));
             dom.timelineBuffer.style.width = `${bufPct}%`;
