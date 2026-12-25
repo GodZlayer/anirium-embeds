@@ -882,8 +882,9 @@
             const targetLang = canonicalLang(this._locale);
             if (!this._userPickedSub && subs.length > 0) {
                 const nativeMatch = subs.find((s) => !String(s.id || '').startsWith('translated-') && canonicalLang(s.language || s.label || s.title) === targetLang);
+                const translatedMatch = subs.find((s) => String(s.id || '').startsWith('translated-') && canonicalLang(s.language || s.label || s.title) === targetLang);
                 const fallbackMatch = subs.find((s) => !String(s.id || '').startsWith('translated-'));
-                const pick = nativeMatch || fallbackMatch;
+                const pick = nativeMatch || translatedMatch || fallbackMatch;
                 if (pick && pick.id !== this._selectedSubId) this._selectSubtitle(pick.id, pick.language || pick.label || '', false);
             }
             const liveOffTxt = `${this._subOffset > 0 ? '+' : ''}${this._subOffset.toFixed(1)}s`;
