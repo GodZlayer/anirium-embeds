@@ -717,7 +717,6 @@
                 this._pollTimer = setInterval(() => {
                     if (ws.readyState !== WebSocket.OPEN) return;
                     ws.send(JSON.stringify({ action: 'get_stats' }));
-                    ws.send(JSON.stringify({ action: 'get_manifest', playbackTicket: this._ticket || '' }));
                 }, 2000);
             };
             ws.onmessage = (ev) => {
@@ -750,7 +749,22 @@
                     const peers = Number(payload.totalPeers ?? payload.peers ?? 0);
                     this._statNet.textContent = `${fmtRate(rate)} • ${peers}p`;
                 } else if (event === 'window_ready' && payload) {
-                    if (payload.playbackTicket) this._ticket = payload.playbackTicket;
+                    const nextTicket = payload.playbackTicket || msg.playbackTicket || '';
+                    if (nextTicket && nextTicket !== this._ticket) {
+                        this._ticket = nextTicket;
+                        this._subCues = [];
+                        this._subRetries = 0;
+                        this._selectedSubId = '';
+                        this._renderSubtitles(0);
+                    }
+                    const nextUrl = payload.playlistUrl || msg.playlistUrl || '';
+                    if (nextUrl && nextUrl !== this._hlsUrl) {
+                        this._applyManifest({
+                            ...(this._manifest || {}),
+                            playlistUrl: nextUrl,
+                            playbackTicket: this._ticket,
+                        });
+                    }
                 } else if (event === 'manifest' && payload) {
                     this._applyManifest(payload);
                 } else if (event === 'subtitle_data' && payload) {
