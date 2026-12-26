@@ -736,7 +736,15 @@
                     if (msg.playbackTicket && !this._ticket) this._ticket = msg.playbackTicket;
                     if (payload.theme) this._applyTheme(payload.theme);
                     if (payload.locale) this._locale = payload.locale;
+                    if (payload.phase === 'error') {
+                        const reason = String(payload.reason || msg.reason || 'prepare_timeout');
+                        this._showOsd(`Erro: ${reason}`);
+                    }
                     this._renderRaceHud(payload);
+                } else if (event === 'window_error') {
+                    const reason = String(payload?.reason || msg.reason || 'prepare_timeout');
+                    this._showOsd(`Erro: ${reason}`);
+                    this._renderRaceHud({ ...(payload || {}), phase: 'error', reason });
                 } else if (event === 'stats' && payload) {
                     const rate = Number(payload.totalDownloadRate ?? payload.downloadRate ?? 0);
                     const peers = Number(payload.totalPeers ?? payload.peers ?? 0);
